@@ -1,6 +1,8 @@
-// Data model. JSON field names match meowdo.c exactly:
+// Модель данных. Имена полей JSON совпадают с meowdo.c:
 // {"version":1,"theme","tasks":[{"pinned","done","tag","text","desc",
 //   "created","done_at","sched_at"}],"notes":[{"text","created"}]}
+
+#![warn(clippy::all, clippy::pedantic)]
 
 use serde::{Deserialize, Serialize};
 
@@ -43,7 +45,7 @@ impl Default for Todo {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Note {
     #[serde(default)]
     pub text: String,
@@ -51,16 +53,7 @@ pub struct Note {
     pub created_at: i64,
 }
 
-impl Default for Note {
-    fn default() -> Self {
-        Note {
-            text: String::new(),
-            created_at: 0,
-        }
-    }
-}
-
-// tab order: Tab cycles TASKS -> SCHEDULED -> NOTES -> TASKS
+// Порядок вкладок: Tab циклически TASKS -> SCHEDULED -> NOTES -> TASKS.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum View {
     Tasks,
@@ -69,6 +62,7 @@ pub enum View {
 }
 
 impl View {
+    #[must_use]
     pub fn index(self) -> usize {
         match self {
             View::Tasks => 0,
@@ -77,29 +71,35 @@ impl View {
         }
     }
 
-    pub fn from_index(i: usize) -> View {
-        match i % 3 {
+    #[must_use]
+    pub fn from_index(index: usize) -> View {
+        match index % 3 {
             0 => View::Tasks,
             1 => View::Sched,
             _ => View::Notes,
         }
     }
 
+    #[must_use]
     pub fn next(self) -> View {
         View::from_index(self.index() + 1)
     }
 
+    #[must_use]
     pub fn prev(self) -> View {
         View::from_index(self.index() + 2)
     }
 }
 
-// sort class: 0 = pinned+pending, 1 = pinned+done, 2 = pending, 3 = done
-pub fn todo_class(t: &Todo) -> u8 {
-    (if t.pinned { 0 } else { 2 }) + (if t.done { 1 } else { 0 })
+// Класс сортировки: 0 = закреплённые+активные, 1 = закреплённые+готовые,
+// 2 = активные, 3 = готовые.
+#[must_use]
+pub fn todo_class(todo: &Todo) -> u8 {
+    (if todo.pinned { 0 } else { 2 }) + u8::from(todo.done)
 }
 
-// a task is hidden while its schedule time is in the future
-pub fn is_hidden(t: &Todo, now: i64) -> bool {
-    t.sched_at != 0 && t.sched_at > now
+// Задача скрыта, пока время её расписания в будущем.
+#[must_use]
+pub fn is_hidden(todo: &Todo, now: i64) -> bool {
+    todo.sched_at != 0 && todo.sched_at > now
 }

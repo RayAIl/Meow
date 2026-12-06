@@ -1,139 +1,177 @@
-// UTF-8 display-width helpers and word-wrapped drawing (wcwidth/mbtowc port).
+// Помощники ширины отображения UTF-8 и отрисовка с переносом по словам.
 
-use ncurses::{mvwaddstr, WINDOW};
+#![warn(clippy::all, clippy::pedantic)]
+
+use ncurses::{WINDOW, mvwaddstr};
+use std::str::from_utf8;
 use unicode_width::UnicodeWidthChar;
 
-pub fn char_width(c: char) -> i32 {
-    UnicodeWidthChar::width(c).unwrap_or(0) as i32
+#[must_use]
+pub fn char_width(character: char) -> i32 {
+    UnicodeWidthChar::width(character).unwrap_or(0) as i32
 }
 
-// safely truncate text to fit display width; returns (string, display cols used)
-pub fn trunc_to_width(src: &str, max_width: i32) -> (String, i32) {
-    let mut out = String::new();
-    let mut used = 0;
-    for c in src.chars() {
-        let w = char_width(c);
-        if used + w > max_width {
+// Декодирует один полный UTF-8-символ, начиная с offset;
+// None для некорректной или неполной последовательности.
+#[must_use]
+pub fn decode_char_at(bytes: &[u8], offset: usize) -> Option<(char, usize)> {
+    let lead_byte = *bytes.get(offset)?;
+    let sequence_length = if lead_byte < 0x80 {
+        1
+    } else if lead_byte >> 5 == 0b110 {
+        2
+    } else if lead_byte >> 4 == 0b1110 {
+        3
+    } else if lead_byte >> 3 == 0b11110 {
+        4
+    } else {
+        return None;
+    };
+    let sequence = bytes.get(offset..offset + sequence_length)?;
+    let text = from_utf8(sequence).ok()?;
+    text.chars().next().map(|character| (character, sequence_length))
+}
+
+// Безопасно обрезает текст по ширине отображения; возвращает (строка, занятые колонки).
+#[must_use]
+pub fn trunc_to_width(text: &str, max_width: i32) -> (String, i32) {
+    let mut result = String::new();
+    let mut width_used = 0;
+    for character in text.chars() {
+        let character_width = char_width(character);
+        if width_used + character_width > max_width {
             break;
         }
-        out.push(c);
-        used += w;
+        result.push(character);
+        width_used += character_width;
     }
-    (out, used)
+    (result, width_used)
 }
 
-// display width of the word starting at s (runs until space/tab/newline)
-pub fn measure_word(s: &str) -> i32 {
-    s.chars()
-        .take_while(|&c| c != ' ' && c != '\t' && c != '\n')
+// Ширина отображения слова с текущей позиции итератора (до пробела/таба/переноса).
+#[must_use]
+pub fn measure_word<I: Iterator<Item = char>>(characters: I) -> i32 {
+    characters
+        .take_while(|&character| character != ' ' && character != '\t' && character != '\n')
         .map(char_width)
         .sum()
 }
 
-// truncate a String to at most max-1 bytes on a char boundary
-// (C kept max-1 bytes + NUL; we never split a UTF-8 sequence)
-pub fn clamp_bytes(s: &mut String, max: usize) {
-    if max == 0 {
-        s.clear();
+// Обрезает String максимум до max-1 байт по границе символа
+// (в C хранилось max-1 байт + NUL; UTF-8-последовательность никогда не рвём).
+pub fn clamp_bytes(text: &mut String, max_bytes: usize) {
+    if max_bytes == 0 {
+        text.clear();
         return;
     }
-    let limit = max - 1;
-    if s.len() > limit {
-        let mut end = limit;
-        while end > 0 && !s.is_char_boundary(end) {
-            end -= 1;
+    let limit = max_bytes - 1;
+    if text.len() > limit {
+        let mut boundary = limit;
+        while boundary > 0 && !text.is_char_boundary(boundary) {
+            boundary -= 1;
         }
-        s.truncate(end);
+        text.truncate(boundary);
     }
 }
 
-// number of rows the popup field needs (character wrap, like the C version)
-pub fn popup_needed_rows(s: &str, field_w: i32) -> i32 {
-    if s.is_empty() || field_w < 1 {
+// Сколько строк нужно полю попапа (перенос по символам, побайтово как в C).
+#[must_use]
+pub fn popup_needed_rows(bytes: &[u8], field_width: i32) -> i32 {
+    if bytes.is_empty() || field_width < 1 {
         return 1;
     }
     let mut rows = 1;
-    let mut col_used = 0;
-    for c in s.chars() {
-        let w = char_width(c);
-        if col_used + w > field_w {
-            rows += 1;
-            col_used = 0;
+    let mut column_used = 0;
+    let mut offset = 0;
+    while offset < bytes.len() {
+        match decode_char_at(bytes, offset) {
+            Some((character, byte_length)) => {
+                let character_width = char_width(character);
+                if column_used + character_width > field_width {
+                    rows += 1;
+                    column_used = 0;
+                }
+                column_used += character_width;
+                offset += byte_length;
+            }
+            None => offset += 1,
         }
-        col_used += w;
     }
     rows
 }
 
-// word-wrap UTF-8 text (with \n paragraphs). Breaks at word boundaries when
-// possible; words longer than a whole line are hard-broken. Every emitted line
-// is padded to the full width so a shorter redraw never leaves stale cells.
-// Returns (next free row, truncated).
+// Перенос UTF-8-текста по словам (с абзацами \n). Рвёт по границам слов, когда
+// возможно; слова длиннее строки рвутся жёстко. Каждая строка дополняется
+// пробелами до полной ширины, чтобы короткая перерисовка не оставляла мусор.
+// Возвращает (следующая свободная строка, был ли обрезан текст).
+#[must_use]
 pub fn draw_wrapped(
-    w: WINDOW,
+    window: WINDOW,
     mut row: i32,
     max_row: i32,
     width: i32,
-    x: i32,
-    src: &str,
+    start_column: i32,
+    text: &str,
 ) -> (i32, bool) {
-    let mut col = 0;
-    let mut trunc = false;
-    let pad = |row: i32, col: i32| {
-        if col < width && row <= max_row {
-            mvwaddstr(w, row, x + col, &" ".repeat((width - col) as usize));
+    let mut column_used = 0;
+    let mut truncated = false;
+    let pad = |row: i32, column_used: i32| {
+        if column_used < width && row <= max_row {
+            let _ = mvwaddstr(
+                window,
+                row,
+                start_column + column_used,
+                &" ".repeat((width - column_used) as usize),
+            );
         }
     };
-    let mut it = src.chars().peekable();
-    while let Some(&c) = it.peek() {
+    let mut characters = text.chars().peekable();
+    while let Some(&character) = characters.peek() {
         if row > max_row {
-            trunc = true;
+            truncated = true;
             break;
         }
-        if c == '\n' {
-            it.next();
-            pad(row, col);
+        if character == '\n' {
+            characters.next();
+            pad(row, column_used);
             row += 1;
-            col = 0;
+            column_used = 0;
             continue;
         }
-        if c == ' ' || c == '\t' {
-            it.next();
-            // collapse space runs; break here if the next word won't fit
-            let mut look = it.clone();
-            while matches!(look.peek(), Some(' ') | Some('\t')) {
-                look.next();
+        if character == ' ' || character == '\t' {
+            characters.next();
+            // Схлопываем серии пробелов; переносим, если следующее слово не влезает.
+            let mut lookahead = characters.clone();
+            while matches!(lookahead.peek(), Some(' ' | '\t')) {
+                lookahead.next();
             }
-            let wwid: i32 = look
-                .clone()
-                .take_while(|&ch| ch != ' ' && ch != '\t' && ch != '\n')
-                .map(char_width)
-                .sum();
-            if col > 0 && col + 1 + wwid > width {
-                pad(row, col);
+            let next_word_width = measure_word(lookahead.clone());
+            if column_used > 0 && column_used + 1 + next_word_width > width {
+                pad(row, column_used);
                 row += 1;
-                col = 0;
-                it = look; // line break consumes the spaces
+                column_used = 0;
+                characters = lookahead; // перенос строки съедает пробелы
                 continue;
             }
-            if col > 0 {
-                mvwaddstr(w, row, x + col, " ");
-                col += 1;
+            if column_used > 0 {
+                let _ = mvwaddstr(window, row, start_column + column_used, " ");
+                column_used += 1;
             }
+            characters = lookahead;
             continue;
         }
-        let wcw = char_width(c);
-        if col + wcw > width {
-            // hard break inside a long word; reprocess the same char
-            pad(row, col);
+        let character_width = char_width(character);
+        if column_used + character_width > width {
+            // Жёсткий перенос внутри длинного слова; символ обрабатывается заново.
+            pad(row, column_used);
             row += 1;
-            col = 0;
+            column_used = 0;
             continue;
         }
-        it.next();
-        mvwaddstr(w, row, x + col, &c.to_string());
-        col += wcw;
+        characters.next();
+        let _ = mvwaddstr(window, row, start_column + column_used, &character.to_string());
+        column_used += character_width;
     }
-    pad(row, col);
-    (row, trunc)
+    pad(row, column_used);
+    (row, truncated)
 }

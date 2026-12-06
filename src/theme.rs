@@ -1,13 +1,20 @@
-// Themes: every theme ships two palettes — "ext" (256-color, COLORS >= 256)
-// and "ansi" (8-color fallback). Precedence: --theme > MEOWDO_THEME > saved > default.
+// Темы: у каждой две палитры — "ext" (256 цветов, COLORS >= 256)
+// и "ansi" (запасная на 8 цветов). Приоритет: --theme > MEOW_THEME > сохранённая > meow.
+
+#![warn(clippy::all, clippy::pedantic)]
 
 use ncurses::{
-    init_pair, COLORS, COLOR_BLACK as BLACK, COLOR_BLUE as BLUE, COLOR_CYAN as CYAN,
-    COLOR_GREEN as GREEN, COLOR_MAGENTA as MAGENTA, COLOR_RED as RED, COLOR_WHITE as WHITE,
-    COLOR_YELLOW as YELLOW,
+    COLOR_BLACK as BLACK, COLOR_BLUE as BLUE, COLOR_CYAN as CYAN, COLOR_GREEN as GREEN,
+    COLOR_MAGENTA as MAGENTA, COLOR_RED as RED, COLOR_WHITE as WHITE, COLOR_YELLOW as YELLOW,
+    COLORS, init_pair,
 };
 
-use crate::constants::*;
+use crate::constants::{
+    C_BEAT, C_BONGO, C_BORDER, C_DONE, C_GREEN, C_HDR, C_PEND, C_PIN, C_SBAR, C_SEARCH, C_SEL,
+    C_TAG1, C_TAG2, C_TAG3, C_TAG4, C_TAG5, C_TAG6, C_TAG7, C_TAG8, C_TITLE, C_TOPBAR,
+};
+
+use std::env::var;
 
 #[derive(Clone, Copy)]
 pub struct ThemeSpec {
@@ -36,7 +43,7 @@ pub struct ThemeSpec {
     pub tag8_bg: i16,
 }
 
-// Positional constructor keeps the theme table as compact as the C one.
+// Позиционный конструктор keeps таблицу тем такой же компактной, как в C.
 #[allow(clippy::too_many_arguments)]
 const fn spec(
     border: i16,
@@ -91,8 +98,8 @@ pub struct Theme {
 
 pub const THEMES: [Theme; 8] = [
     Theme {
-        name: "meowdo",
-        // classic ANSI — follows the terminal palette (any background)
+        name: "meow",
+        // Классическая ANSI — следует палитре терминала (любой фон).
         ext: spec(
             CYAN,
             (BLACK, MAGENTA),
@@ -132,7 +139,7 @@ pub const THEMES: [Theme; 8] = [
     },
     Theme {
         name: "midnight",
-        // high-contrast brights for dark backgrounds
+        // Высококонтрастные яркие цвета для тёмного фона.
         ext: spec(
             12,
             (15, 4),
@@ -151,7 +158,7 @@ pub const THEMES: [Theme; 8] = [
             15,
             (10, 4),
         ),
-        // 8-color fallback — blue selection bar
+        // Запасная на 8 цветов — синяя полоса выделения.
         ansi: spec(
             4,
             (7, 4),
@@ -173,7 +180,7 @@ pub const THEMES: [Theme; 8] = [
     },
     Theme {
         name: "dracula",
-        // #282a36 background, pink accents
+        // Фон #282a36, розовые акценты.
         ext: spec(
             61,
             (235, 141),
@@ -192,7 +199,7 @@ pub const THEMES: [Theme; 8] = [
             254,
             (84, 61),
         ),
-        // 8-color fallback — pink/magenta accents
+        // Запасная на 8 цветов — розовые/пурпурные акценты.
         ansi: spec(
             6,
             (0, 5),
@@ -214,7 +221,7 @@ pub const THEMES: [Theme; 8] = [
     },
     Theme {
         name: "gruvbox",
-        // #282828 background, warm palette, orange pin
+        // Фон #282828, тёплая палитра, оранжевый pin.
         ext: spec(
             109,
             (235, 208),
@@ -254,7 +261,7 @@ pub const THEMES: [Theme; 8] = [
     },
     Theme {
         name: "nord",
-        // #2e3440 background, frost palette, soft-red pin
+        // Фон #2e3440, палитра frost, мягкий красный pin.
         ext: spec(
             109,
             (236, 109),
@@ -273,7 +280,7 @@ pub const THEMES: [Theme; 8] = [
             254,
             (150, 237),
         ),
-        // 8-color fallback — cyan pending, blue pin
+        // Запасная на 8 цветов — голубые активные, синий pin.
         ansi: spec(
             4,
             (0, 4),
@@ -295,7 +302,7 @@ pub const THEMES: [Theme; 8] = [
     },
     Theme {
         name: "solarized-light",
-        // #fdf6e3 background, orange pin
+        // Фон #fdf6e3, оранжевый pin.
         ext: spec(
             241,
             (230, 136),
@@ -314,7 +321,7 @@ pub const THEMES: [Theme; 8] = [
             241,
             (106, 241),
         ),
-        // 8-color fallback — black done text for light backgrounds
+        // Запасная на 8 цветов — чёрный текст готовых задач для светлого фона.
         ansi: spec(
             4,
             (0, 3),
@@ -336,7 +343,7 @@ pub const THEMES: [Theme; 8] = [
     },
     Theme {
         name: "white",
-        // monochrome white — black & white terminal look
+        // Монохромная белая — чёрно-белый вид терминала.
         ext: spec(
             245,
             (16, 231),
@@ -355,7 +362,7 @@ pub const THEMES: [Theme; 8] = [
             231,
             (16, 231),
         ),
-        // 8-color fallback — everything white, reverse bars
+        // Запасная на 8 цветов — всё белое, инверсные полосы.
         ansi: spec(
             7,
             (0, 7),
@@ -377,7 +384,7 @@ pub const THEMES: [Theme; 8] = [
     },
     Theme {
         name: "green",
-        // monochrome green — classic phosphor terminal look
+        // Монохромная зелёная — классический люминофорный терминал.
         ext: spec(
             28,
             (16, 34),
@@ -396,7 +403,7 @@ pub const THEMES: [Theme; 8] = [
             46,
             (16, 34),
         ),
-        // 8-color fallback — everything green, reverse bars
+        // Запасная на 8 цветов — всё зелёное, инверсные полосы.
         ansi: spec(
             2,
             (0, 2),
@@ -418,72 +425,77 @@ pub const THEMES: [Theme; 8] = [
     },
 ];
 
+#[must_use]
 pub fn theme_index_by_name(name: &str) -> Option<usize> {
-    THEMES.iter().position(|t| t.name == name)
+    THEMES.iter().position(|theme| theme.name == name)
 }
 
-fn apply_spec(s: &ThemeSpec) {
-    init_pair(C_BORDER, s.border, -1);
-    init_pair(C_TOPBAR, s.topbar_fg, s.topbar_bg);
-    init_pair(C_SEL, s.sel_fg, s.sel_bg);
-    init_pair(C_DONE, s.done, -1);
-    init_pair(C_PEND, s.pend, -1);
-    init_pair(C_BONGO, s.bongo, -1);
-    init_pair(C_SBAR, s.sbar_fg, s.sbar_bg);
-    init_pair(C_HDR, s.hdr, -1);
-    init_pair(C_GREEN, s.green, -1);
-    init_pair(C_PIN, s.pin, -1);
-    init_pair(C_TAG1, s.tag[0], -1);
-    init_pair(C_TAG2, s.tag[1], -1);
-    init_pair(C_TAG3, s.tag[2], -1);
-    init_pair(C_TAG4, s.tag[3], -1);
-    init_pair(C_SEARCH, s.search_fg, s.search_bg);
-    init_pair(C_BEAT, s.beat_fg, s.beat_bg);
-    init_pair(C_TITLE, s.title_fg, s.title_bg);
-    init_pair(C_TAG5, s.tag[4], -1);
-    init_pair(C_TAG6, s.tag[5], -1);
-    init_pair(C_TAG7, s.tag7, -1);
-    init_pair(C_TAG8, s.tag8_fg, s.tag8_bg);
+fn apply_spec(theme_spec: &ThemeSpec) {
+    init_pair(C_BORDER, theme_spec.border, -1);
+    init_pair(C_TOPBAR, theme_spec.topbar_fg, theme_spec.topbar_bg);
+    init_pair(C_SEL, theme_spec.sel_fg, theme_spec.sel_bg);
+    init_pair(C_DONE, theme_spec.done, -1);
+    init_pair(C_PEND, theme_spec.pend, -1);
+    init_pair(C_BONGO, theme_spec.bongo, -1);
+    init_pair(C_SBAR, theme_spec.sbar_fg, theme_spec.sbar_bg);
+    init_pair(C_HDR, theme_spec.hdr, -1);
+    init_pair(C_GREEN, theme_spec.green, -1);
+    init_pair(C_PIN, theme_spec.pin, -1);
+    init_pair(C_TAG1, theme_spec.tag[0], -1);
+    init_pair(C_TAG2, theme_spec.tag[1], -1);
+    init_pair(C_TAG3, theme_spec.tag[2], -1);
+    init_pair(C_TAG4, theme_spec.tag[3], -1);
+    init_pair(C_SEARCH, theme_spec.search_fg, theme_spec.search_bg);
+    init_pair(C_BEAT, theme_spec.beat_fg, theme_spec.beat_bg);
+    init_pair(C_TITLE, theme_spec.title_fg, theme_spec.title_bg);
+    init_pair(C_TAG5, theme_spec.tag[4], -1);
+    init_pair(C_TAG6, theme_spec.tag[5], -1);
+    init_pair(C_TAG7, theme_spec.tag7, -1);
+    init_pair(C_TAG8, theme_spec.tag8_fg, theme_spec.tag8_bg);
 }
 
-pub fn apply_theme(idx: usize) {
-    let t = &THEMES[idx];
-    apply_spec(if COLORS() >= 256 { &t.ext } else { &t.ansi });
+pub fn apply_theme(theme_index: usize) {
+    let theme = &THEMES[theme_index];
+    apply_spec(if COLORS() >= 256 {
+        &theme.ext
+    } else {
+        &theme.ansi
+    });
 }
 
-// precedence: --theme > MEOWDO_THEME > saved (meowdo.json) > default
+// Приоритет: --theme > MEOW_THEME > сохранённая (meow.json) > meow по умолчанию.
 pub fn resolve_theme(cli_theme: &str, saved_theme: &str) -> usize {
-    let env = std::env::var("MEOWDO_THEME").unwrap_or_default();
-    let want = if !cli_theme.is_empty() {
+    let env_theme = var("MEOW_THEME").unwrap_or_default();
+    let requested_name = if !cli_theme.is_empty() {
         cli_theme
-    } else if !env.is_empty() {
-        &env
+    } else if !env_theme.is_empty() {
+        &env_theme
     } else {
         saved_theme
     };
-    match theme_index_by_name(want) {
-        Some(idx) => idx,
-        None => {
-            eprint!("meowdo: unknown theme '{}' — available:", want);
-            for t in &THEMES {
-                eprint!(" {}", t.name);
-            }
-            eprintln!();
-            0
+    if let Some(theme_index) = theme_index_by_name(requested_name) {
+        theme_index
+    } else {
+        eprint!("meow: unknown theme '{requested_name}' — available:");
+        for theme in &THEMES {
+            eprint!(" {}", theme.name);
         }
+        eprintln!();
+        0
     }
 }
 
+#[must_use]
 pub fn tag_color(tag: &str) -> i16 {
     if tag.is_empty() || tag == "none" {
         return C_PEND;
     }
-    let mut h: u32 = 0;
-    for b in tag.bytes() {
-        h = h.wrapping_mul(31).wrapping_add(b as u32);
+    let mut hash: u32 = 0;
+    for byte in tag.bytes() {
+        hash = hash.wrapping_mul(31).wrapping_add(u32::from(byte));
     }
-    const COLS: [i16; 8] = [
+    const TAG_PAIRS: [i16; 8] = [
         C_TAG1, C_TAG2, C_TAG3, C_TAG4, C_TAG5, C_TAG6, C_TAG7, C_TAG8,
     ];
-    COLS[(h % 8) as usize]
+    TAG_PAIRS[(hash % 8) as usize]
 }

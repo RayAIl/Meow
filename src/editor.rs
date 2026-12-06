@@ -1,103 +1,112 @@
-// Multiline editor (ML_LINES x ML_COLS chars) and read-only multiline viewer.
-// Input is read byte-wise from wgetch and decoded to UTF-8 chars manually
-// (the C version used get_wch; behavior is identical).
+// Многострочный редактор (ML_LINES x ML_COLS символов) и многострочный просмотрщик.
+// Ввод читается побайтово через wgetch и вручную декодируется в UTF-8
+// (в версии на C использовался get_wch; поведение идентичное).
 
-use ncurses::*;
+#![warn(clippy::all, clippy::pedantic)]
 
-use crate::constants::*;
+use crate::constants::{C_BORDER, C_TOPBAR, ML_COLS, ML_LINES};
 use crate::textutil::clamp_bytes;
+
+use ncurses::{
+    A_BOLD, A_DIM, A_REVERSE, COLOR_PAIR, ERR, KEY_BACKSPACE, KEY_DC, KEY_DOWN, KEY_END, KEY_F,
+    KEY_HOME, KEY_LEFT, KEY_MOUSE, KEY_NPAGE, KEY_PPAGE, KEY_RIGHT, KEY_UP, MEVENT, OK, WINDOW,
+    box_, chtype, clearok, delwin, getmaxx, getmaxy, getmouse, keypad, mvwaddch, mvwaddstr,
+    newwin, refresh, stdscr, touchwin, waddstr, wattroff, wattron, werase, wgetch, wmove, wrefresh,
+};
+use std::{mem::zeroed, str::from_utf8};
 
 struct MlEditor {
     lines: Vec<Vec<char>>,
-    cur: usize,
-    col: usize,
+    cursor_line: usize,
+    cursor_column: usize,
     accepted: bool,
 }
 
 impl MlEditor {
     fn new(initial: &str) -> MlEditor {
         let mut lines: Vec<Vec<char>> = vec![Vec::new()];
-        let mut line = 0usize;
-        let mut colc = 0usize;
-        for c in initial.chars() {
-            if c == '\n' {
-                if line + 1 < ML_LINES {
-                    line += 1;
-                    colc = 0;
-                    lines.push(Vec::new());
+        let mut line_index = 0usize;
+        let mut column_count = 0usize;
+        for character in initial.chars() {
+            if character == '\n' {
+                if lines.len() >= ML_LINES {
+                    break; // дальше лимита строк текст отбрасываем
                 }
+                lines.push(Vec::new());
+                line_index += 1;
+                column_count = 0;
                 continue;
             }
-            if colc < ML_COLS {
-                lines[line].push(c);
-                colc += 1;
+            if column_count < ML_COLS {
+                lines[line_index].push(character);
+                column_count += 1;
             }
         }
-        let col = colc.min(lines[line].len());
+        let cursor_column = column_count.min(lines[line_index].len());
         MlEditor {
             lines,
-            cur: line,
-            col,
+            cursor_line: line_index,
+            cursor_column,
             accepted: false,
         }
     }
 
     fn serialize(&self) -> String {
-        let mut out = String::new();
-        for (i, line) in self.lines.iter().enumerate() {
-            if i > 0 {
-                out.push('\n');
+        let mut output = String::new();
+        for (line_index, line) in self.lines.iter().enumerate() {
+            if line_index > 0 {
+                output.push('\n');
             }
-            for &c in line {
-                out.push(c);
+            for &character in line {
+                output.push(character);
             }
         }
-        out
+        output
     }
 
-    fn insert(&mut self, c: char) {
-        let len = self.lines[self.cur].len();
-        if len >= ML_COLS {
+    fn insert(&mut self, character: char) {
+        let line_length = self.lines[self.cursor_line].len();
+        if line_length >= ML_COLS {
             return;
         }
-        if self.col > len {
-            self.col = len;
+        if self.cursor_column > line_length {
+            self.cursor_column = line_length;
         }
-        self.lines[self.cur].insert(self.col, c);
-        self.col += 1;
+        self.lines[self.cursor_line].insert(self.cursor_column, character);
+        self.cursor_column += 1;
     }
 
     fn backspace(&mut self) {
-        if self.col > 0 {
-            self.lines[self.cur].remove(self.col - 1);
-            self.col -= 1;
-        } else if self.cur > 0 {
-            let plen = self.lines[self.cur - 1].len();
-            let tail: Vec<char> = self.lines[self.cur].clone();
-            for (c, ch) in tail.iter().enumerate() {
-                if plen + c < ML_COLS - 1 {
-                    self.lines[self.cur - 1].push(*ch);
+        if self.cursor_column > 0 {
+            self.lines[self.cursor_line].remove(self.cursor_column - 1);
+            self.cursor_column -= 1;
+        } else if self.cursor_line > 0 {
+            let previous_length = self.lines[self.cursor_line - 1].len();
+            let tail: Vec<char> = self.lines[self.cursor_line].clone();
+            for (offset, &character) in tail.iter().enumerate() {
+                if previous_length + offset < ML_COLS {
+                    self.lines[self.cursor_line - 1].push(character);
                 }
             }
-            self.lines.remove(self.cur);
-            self.cur -= 1;
-            self.col = plen;
+            self.lines.remove(self.cursor_line);
+            self.cursor_line -= 1;
+            self.cursor_column = previous_length;
         }
     }
 
     fn delete(&mut self) {
-        let len = self.lines[self.cur].len();
-        if self.col < len {
-            self.lines[self.cur].remove(self.col);
-        } else if self.cur + 1 < self.lines.len() {
-            let nlen = self.lines[self.cur + 1].len();
-            for c in 0..nlen {
-                if len + c < ML_COLS - 1 {
-                    let ch = self.lines[self.cur + 1][c];
-                    self.lines[self.cur].push(ch);
+        let line_length = self.lines[self.cursor_line].len();
+        if self.cursor_column < line_length {
+            self.lines[self.cursor_line].remove(self.cursor_column);
+        } else if self.cursor_line + 1 < self.lines.len() {
+            let next_length = self.lines[self.cursor_line + 1].len();
+            for offset in 0..next_length {
+                if line_length + offset < ML_COLS {
+                    let character = self.lines[self.cursor_line + 1][offset];
+                    self.lines[self.cursor_line].push(character);
                 }
             }
-            self.lines.remove(self.cur + 1);
+            self.lines.remove(self.cursor_line + 1);
         }
     }
 
@@ -105,235 +114,228 @@ impl MlEditor {
         if self.lines.len() >= ML_LINES {
             return;
         }
-        let len = self.lines[self.cur].len();
-        let col = self.col.min(len);
-        let tail: Vec<char> = self.lines[self.cur][col..].to_vec();
-        self.lines[self.cur].truncate(col);
-        self.lines.insert(self.cur + 1, tail);
-        self.cur += 1;
-        self.col = 0;
+        let line_length = self.lines[self.cursor_line].len();
+        let split_column = self.cursor_column.min(line_length);
+        let tail: Vec<char> = self.lines[self.cursor_line][split_column..].to_vec();
+        self.lines[self.cursor_line].truncate(split_column);
+        self.lines.insert(self.cursor_line + 1, tail);
+        self.cursor_line += 1;
+        self.cursor_column = 0;
     }
 
-    fn move_cursor(&mut self, dline: i32, dcol: i32, to_edge: bool) {
-        if dline != 0 {
-            let mut n = self.cur as i32 + dline;
-            if n < 0 {
-                n = 0;
-            }
-            if n >= self.lines.len() as i32 {
-                n = self.lines.len() as i32 - 1;
-            }
-            self.cur = n as usize;
-            let len = self.lines[self.cur].len();
-            if to_edge {
-                self.col = if dline > 0 { 0 } else { len };
-            } else if self.col > len {
-                self.col = len;
+    fn move_cursor(&mut self, line_delta: i32, column_delta: i32, to_edge: bool) {
+        if line_delta != 0 {
+            let line_count = self.lines.len() as i32;
+            let new_line = (self.cursor_line as i32 + line_delta).clamp(0, line_count - 1);
+            self.cursor_line = new_line as usize;
+            let line_length = self.lines[self.cursor_line].len();
+            if self.cursor_column > line_length {
+                self.cursor_column = line_length;
             }
         } else {
-            let len = self.lines[self.cur].len();
+            let line_length = self.lines[self.cursor_line].len();
             if to_edge {
-                self.col = if dcol > 0 { len } else { 0 };
+                self.cursor_column = if column_delta > 0 { line_length } else { 0 };
             } else {
-                let mut c = self.col as i32 + dcol;
-                if c < 0 {
-                    c = 0;
-                }
-                if c > len as i32 {
-                    c = len as i32;
-                }
-                self.col = c as usize;
+                let new_column =
+                    (self.cursor_column as i32 + column_delta).clamp(0, line_length as i32);
+                self.cursor_column = new_column as usize;
             }
         }
     }
 
-    fn draw(&self, win: WINDOW, h: i32, title: &str, scroll: usize) {
-        werase(win);
-        wattron(win, COLOR_PAIR(C_BORDER) | A_BOLD);
-        box_(win, 0, 0);
-        wattroff(win, COLOR_PAIR(C_BORDER) | A_BOLD);
-        wattron(win, COLOR_PAIR(C_TOPBAR) | A_BOLD);
-        mvwaddstr(win, 0, 2, &format!(" {title} "));
-        wattroff(win, COLOR_PAIR(C_TOPBAR) | A_BOLD);
-        wattron(win, A_DIM);
-        mvwaddstr(win, h - 1, 2, " Enter:new line  Ctrl-G:save  Esc:cancel ");
-        wattroff(win, A_DIM);
+    fn draw(&self, window: WINDOW, height: i32, title: &str, scroll_top: usize) {
+        werase(window);
+        wattron(window, COLOR_PAIR(C_BORDER) | A_BOLD);
+        box_(window, 0, 0);
+        wattroff(window, COLOR_PAIR(C_BORDER) | A_BOLD);
+        wattron(window, COLOR_PAIR(C_TOPBAR) | A_BOLD);
+        let _ = mvwaddstr(window, 0, 2, &format!(" {title} "));
+        wattroff(window, COLOR_PAIR(C_TOPBAR) | A_BOLD);
+        wattron(window, A_DIM);
+        let _ = mvwaddstr(window, height - 1, 2, " Enter:new line  Ctrl-G:save  Esc:cancel ");
+        wattroff(window, A_DIM);
 
         let text_top = 2;
-        let max_visible = (h - 5).max(0) as usize;
-        let mut vi = scroll;
-        while vi < self.lines.len() && vi - scroll < max_visible {
-            let line = &self.lines[vi];
-            let len = line.len();
-            wmove(win, text_top + (vi - scroll) as i32, 2);
-            if vi == self.cur {
-                let cur_ch = if self.col < len { line[self.col] } else { ' ' };
-                if self.col > 0 {
-                    let prefix: String = line[..self.col].iter().collect();
-                    waddstr(win, &prefix);
+        let max_visible = (height - 5).max(1) as usize;
+        let mut line_index = scroll_top;
+        while line_index < self.lines.len() && line_index - scroll_top < max_visible {
+            let line = &self.lines[line_index];
+            let line_length = line.len();
+            wmove(window, text_top + (line_index - scroll_top) as i32, 2);
+            if line_index == self.cursor_line {
+                let cursor_character = if self.cursor_column < line_length {
+                    line[self.cursor_column]
+                } else {
+                    ' '
+                };
+                if self.cursor_column > 0 {
+                    let prefix: String = line[..self.cursor_column].iter().collect();
+                    let _ = waddstr(window, &prefix);
                 }
-                wattron(win, A_REVERSE);
-                waddstr(win, &cur_ch.to_string());
-                wattroff(win, A_REVERSE);
-                if len > self.col + 1 {
-                    let suffix: String = line[self.col + 1..].iter().collect();
-                    waddstr(win, &suffix);
+                wattron(window, A_REVERSE);
+                let _ = waddstr(window, &cursor_character.to_string());
+                wattroff(window, A_REVERSE);
+                if line_length > self.cursor_column + 1 {
+                    let suffix: String = line[self.cursor_column + 1..].iter().collect();
+                    let _ = waddstr(window, &suffix);
                 }
-            } else if len > 0 {
-                let s: String = line.iter().collect();
-                waddstr(win, &s);
+            } else if line_length > 0 {
+                let line_text: String = line.iter().collect();
+                let _ = waddstr(window, &line_text);
             }
-            vi += 1;
+            line_index += 1;
         }
-        // scroll indicator
+        // Индикаторы прокрутки.
         if self.lines.len() > max_visible {
-            wattron(win, A_DIM);
-            if scroll > 0 {
-                mvwaddch(win, text_top, 0, '^' as chtype);
+            wattron(window, A_DIM);
+            if scroll_top > 0 {
+                mvwaddch(window, text_top, 0, '^' as chtype);
             }
-            if scroll + max_visible < self.lines.len() {
-                mvwaddch(win, h - 2, 0, 'v' as chtype);
+            if scroll_top + max_visible < self.lines.len() {
+                mvwaddch(window, height - 2, 0, 'v' as chtype);
             }
-            wattroff(win, A_DIM);
+            wattroff(window, A_DIM);
         }
     }
 }
 
-// one input event: a special key code, a decoded UTF-8 char, or nothing (ERR)
+// Одно событие ввода: код специальной клавиши, декодированный UTF-8-символ или ничего (ERR).
 enum EditorKey {
     None,
     Special(i32),
     Char(char),
 }
 
-fn read_editor_key(p: WINDOW) -> EditorKey {
-    let b0 = wgetch(p);
-    if b0 == ERR {
+fn read_editor_key(window: WINDOW) -> EditorKey {
+    let first_byte = wgetch(window);
+    if first_byte == ERR {
         return EditorKey::None;
     }
-    if b0 < 0 || b0 > 0xFF {
-        return EditorKey::Special(b0);
+    if !(0..=0xFF).contains(&first_byte) {
+        return EditorKey::Special(first_byte);
     }
-    let b0 = b0 as u8;
-    if b0 < 0x80 {
-        return EditorKey::Char(b0 as char);
+    let first_byte = first_byte as u8;
+    if first_byte < 0x80 {
+        return EditorKey::Char(first_byte as char);
     }
-    let need = if b0 >> 5 == 0b110 {
+    let bytes_needed = if first_byte >> 5 == 0b110 {
         2
-    } else if b0 >> 4 == 0b1110 {
+    } else if first_byte >> 4 == 0b1110 {
         3
-    } else if b0 >> 3 == 0b11110 {
+    } else if first_byte >> 3 == 0b11110 {
         4
     } else {
         return EditorKey::None;
     };
-    let mut bytes = vec![b0];
-    for _ in 1..need {
-        let b = wgetch(p);
-        if b == ERR || !(0x80..=0xBF).contains(&b) {
+    let mut utf8_bytes = vec![first_byte];
+    for _ in 1..bytes_needed {
+        let next_byte = wgetch(window);
+        if next_byte == ERR || !(0x80..=0xBF).contains(&next_byte) {
             return EditorKey::None;
         }
-        bytes.push(b as u8);
+        utf8_bytes.push(next_byte as u8);
     }
-    match std::str::from_utf8(&bytes)
-        .ok()
-        .and_then(|s| s.chars().next())
-    {
-        Some(c) => EditorKey::Char(c),
+    match from_utf8(&utf8_bytes).ok().and_then(|text| text.chars().next()) {
+        Some(character) => EditorKey::Char(character),
         None => EditorKey::None,
     }
 }
 
 pub fn popup_edit_ml(title: &str, initial: &str, maxlen: usize) -> Option<String> {
-    let rows = getmaxy(stdscr());
-    let cols = getmaxx(stdscr());
-    let pw = if cols < 74 { cols - 4 } else { 74 };
-    let ph = if rows < 16 { rows - 2 } else { 14 };
-    if pw < 30 || ph < 8 {
+    let screen_rows = getmaxy(stdscr());
+    let screen_cols = getmaxx(stdscr());
+    let popup_width = if screen_cols < 74 { screen_cols - 4 } else { 74 };
+    let popup_height = if screen_rows < 16 { screen_rows - 2 } else { 14 };
+    if popup_width < 30 || popup_height < 8 {
         return None;
     }
-    let px = (cols - pw) / 2;
-    let py = (rows - ph) / 2;
-    let p = newwin(ph, pw, py, px);
-    if p.is_null() {
+    let popup_x = (screen_cols - popup_width) / 2;
+    let popup_y = (screen_rows - popup_height) / 2;
+    let popup_window = newwin(popup_height, popup_width, popup_y, popup_x);
+    if popup_window.is_null() {
         return None;
     }
-    keypad(p, true);
+    keypad(popup_window, true);
 
-    let mut ed = MlEditor::new(initial);
-    let mut scroll = 0usize;
+    let mut editor = MlEditor::new(initial);
+    let mut scroll_top = 0usize;
     let mut cancelled = false;
 
     loop {
-        let max_visible = (ph - 5).max(1) as usize;
-        if ed.cur < scroll {
-            scroll = ed.cur;
+        let max_visible = (popup_height - 5).max(1) as usize;
+        if editor.cursor_line < scroll_top {
+            scroll_top = editor.cursor_line;
         }
-        if ed.cur >= scroll + max_visible {
-            scroll = ed.cur - max_visible + 1;
+        if editor.cursor_line >= scroll_top + max_visible {
+            scroll_top = editor.cursor_line - max_visible + 1;
         }
 
-        ed.draw(p, ph, title, scroll);
-        wmove(p, 2 + (ed.cur - scroll) as i32, 2 + ed.col as i32);
-        wrefresh(p);
+        editor.draw(popup_window, popup_height, title, scroll_top);
+        wmove(
+            popup_window,
+            2 + (editor.cursor_line - scroll_top) as i32,
+            2 + editor.cursor_column as i32,
+        );
+        wrefresh(popup_window);
 
-        match read_editor_key(p) {
+        match read_editor_key(popup_window) {
             EditorKey::None => continue,
-            EditorKey::Special(k) => match k {
-                KEY_UP => ed.move_cursor(-1, 0, false),
-                KEY_DOWN => ed.move_cursor(1, 0, false),
-                KEY_LEFT => ed.move_cursor(0, -1, false),
-                KEY_RIGHT => ed.move_cursor(0, 1, false),
-                KEY_HOME => ed.move_cursor(0, -1, true),
-                KEY_END => ed.move_cursor(0, 1, true),
-                KEY_PPAGE => ed.move_cursor(-(ML_LINES as i32 / 2), 0, false),
-                KEY_NPAGE => ed.move_cursor(ML_LINES as i32 / 2, 0, false),
-                KEY_BACKSPACE => ed.backspace(),
-                KEY_DC => ed.delete(),
-                k if k == KEY_F(2) => ed.accepted = true,
+            EditorKey::Special(key_code) => match key_code {
+                KEY_UP => editor.move_cursor(-1, 0, false),
+                KEY_DOWN => editor.move_cursor(1, 0, false),
+                KEY_LEFT => editor.move_cursor(0, -1, false),
+                KEY_RIGHT => editor.move_cursor(0, 1, false),
+                KEY_HOME => editor.move_cursor(0, -1, true),
+                KEY_END => editor.move_cursor(0, 1, true),
+                KEY_PPAGE => editor.move_cursor(-(ML_LINES as i32 / 2), 0, false),
+                KEY_NPAGE => editor.move_cursor(ML_LINES as i32 / 2, 0, false),
+                KEY_BACKSPACE => editor.backspace(),
+                KEY_DC => editor.delete(),
+                key_code if key_code == KEY_F(2) => editor.accepted = true,
                 KEY_MOUSE => {
-                    let mut me: MEVENT = unsafe { std::mem::zeroed() };
-                    while getmouse(&mut me) == OK {}
+                    let mut mouse_event: MEVENT = unsafe { zeroed() };
+                    while getmouse(&raw mut mouse_event) == OK {}
                 }
-                _ => {} // KEY_RESIZE etc.
+                _ => {} // KEY_RESIZE и прочие — игнорируем
             },
-            EditorKey::Char(c) => match c {
+            EditorKey::Char(character) => match character {
                 '\u{1b}' => cancelled = true,
-                '\n' | '\r' => ed.enter(),
-                '\u{7}' | '\u{13}' => ed.accepted = true, // Ctrl-G / Ctrl-S
-                '\u{8}' | '\u{7f}' => ed.backspace(),
-                c if (c as u32) >= 32 => ed.insert(c),
+                '\n' | '\r' => editor.enter(),
+                '\u{7}' | '\u{13}' => editor.accepted = true, // Ctrl-G / Ctrl-S
+                '\u{8}' | '\u{7f}' => editor.backspace(),
+                character if !character.is_control() => editor.insert(character),
                 _ => {}
             },
         }
-        if ed.accepted || cancelled {
+        if editor.accepted || cancelled {
             break;
         }
     }
 
-    let result = if ed.accepted && !cancelled {
-        let mut s = ed.serialize();
-        clamp_bytes(&mut s, maxlen);
-        Some(s)
+    let result = if editor.accepted && !cancelled {
+        let mut text = editor.serialize();
+        clamp_bytes(&mut text, maxlen);
+        Some(text)
     } else {
         None
     };
-    delwin(p);
+    delwin(popup_window);
     clearok(stdscr(), true);
     touchwin(stdscr());
     refresh();
     result
 }
 
-// ------ read-only multiline viewer ------
+// ------ Многострочный просмотрщик (только чтение) ------
 
 pub fn view_multiline(title: &str, text: &str) {
-    let width = ML_COLS + 7; // chars per viewer line
+    let line_width = ML_COLS + 7; // символов в строке просмотрщика
     let max_lines = 256usize;
     let mut lines: Vec<Vec<char>> = vec![Vec::new()];
     let mut truncated = false;
-    for c in text.chars() {
-        if c == '\n' {
+    for character in text.chars() {
+        if character == '\n' {
             if lines.len() + 1 < max_lines {
                 lines.push(Vec::new());
             } else {
@@ -342,113 +344,105 @@ pub fn view_multiline(title: &str, text: &str) {
             }
             continue;
         }
-        let last = lines.last_mut().unwrap();
-        if last.len() < width {
-            last.push(c);
+        let last_line = lines.last_mut().unwrap();
+        if last_line.len() < line_width {
+            last_line.push(character);
         }
     }
     if truncated && lines.len() < max_lines {
         lines.push(vec!['…']);
     }
-    let nlines = lines.len().max(1);
+    let total_lines = lines.len().max(1);
 
-    let rows = getmaxy(stdscr());
-    let cols = getmaxx(stdscr());
-    let pw = if cols < 74 { cols - 4 } else { 74 };
-    let ph = if rows < 16 { rows - 2 } else { 14 };
-    if pw < 30 || ph < 8 {
+    let screen_rows = getmaxy(stdscr());
+    let screen_cols = getmaxx(stdscr());
+    let popup_width = if screen_cols < 74 { screen_cols - 4 } else { 74 };
+    let popup_height = if screen_rows < 16 { screen_rows - 2 } else { 14 };
+    if popup_width < 30 || popup_height < 8 {
         return;
     }
-    let px = (cols - pw) / 2;
-    let py = (rows - ph) / 2;
-    let w = newwin(ph, pw, py, px);
-    if w.is_null() {
+    let popup_x = (screen_cols - popup_width) / 2;
+    let popup_y = (screen_rows - popup_height) / 2;
+    let viewer_window = newwin(popup_height, popup_width, popup_y, popup_x);
+    if viewer_window.is_null() {
         return;
     }
-    keypad(w, true);
+    keypad(viewer_window, true);
 
-    let inner_h = (ph - 3).max(1) as usize;
-    let mut top = 0usize;
+    let inner_height = (popup_height - 3).max(1) as usize;
+    let mut scroll_top = 0usize;
     loop {
-        if top > nlines.saturating_sub(inner_h) {
-            top = nlines.saturating_sub(inner_h);
+        if scroll_top > total_lines.saturating_sub(inner_height) {
+            scroll_top = total_lines.saturating_sub(inner_height);
         }
 
-        werase(w);
-        wattron(w, COLOR_PAIR(C_BORDER) | A_BOLD);
-        box_(w, 0, 0);
-        wattroff(w, COLOR_PAIR(C_BORDER) | A_BOLD);
-        wattron(w, COLOR_PAIR(C_TOPBAR) | A_BOLD);
-        mvwaddstr(w, 0, 2, &format!(" {title} (view) "));
-        wattroff(w, COLOR_PAIR(C_TOPBAR) | A_BOLD);
-        wattron(w, A_DIM);
-        mvwaddstr(
-            w,
-            ph - 1,
+        werase(viewer_window);
+        wattron(viewer_window, COLOR_PAIR(C_BORDER) | A_BOLD);
+        box_(viewer_window, 0, 0);
+        wattroff(viewer_window, COLOR_PAIR(C_BORDER) | A_BOLD);
+        wattron(viewer_window, COLOR_PAIR(C_TOPBAR) | A_BOLD);
+        let _ = mvwaddstr(viewer_window, 0, 2, &format!(" {title} (view) "));
+        wattroff(viewer_window, COLOR_PAIR(C_TOPBAR) | A_BOLD);
+        wattron(viewer_window, A_DIM);
+        let _ = mvwaddstr(
+            viewer_window,
+            popup_height - 1,
             2,
             &format!(
                 " line {}-{} of {}   j/k,PgUp/Dn  Esc close ",
-                top + 1,
-                (top + inner_h).min(nlines),
-                nlines
+                scroll_top + 1,
+                (scroll_top + inner_height).min(total_lines),
+                total_lines
             ),
         );
-        wattroff(w, A_DIM);
-        for i in 0..inner_h {
-            if top + i >= nlines {
+        wattroff(viewer_window, A_DIM);
+        for line_offset in 0..inner_height {
+            if scroll_top + line_offset >= total_lines {
                 break;
             }
-            let s: String = lines[top + i].iter().collect();
-            if !s.is_empty() {
-                mvwaddstr(w, 1 + i as i32, 2, &s);
+            let line_text: String = lines[scroll_top + line_offset].iter().collect();
+            if !line_text.is_empty() {
+                let _ = mvwaddstr(viewer_window, 1 + line_offset as i32, 2, &line_text);
             }
         }
-        if top > 0 {
-            mvwaddch(w, 1, 0, '^' as chtype | A_DIM);
+        if scroll_top > 0 {
+            mvwaddch(viewer_window, 1, 0, '^' as chtype | A_DIM);
         }
-        if top + inner_h < nlines {
-            mvwaddch(w, ph - 2, 0, 'v' as chtype | A_DIM);
+        if scroll_top + inner_height < total_lines {
+            mvwaddch(viewer_window, popup_height - 2, 0, 'v' as chtype | A_DIM);
         }
-        wrefresh(w);
+        wrefresh(viewer_window);
 
-        let k = wgetch(w);
-        if k == ERR {
+        let key_code = wgetch(viewer_window);
+        if key_code == ERR {
             continue;
         }
-        if k == KEY_UP {
-            if top > 0 {
-                top -= 1;
+        if key_code == KEY_UP || key_code == 'k' as i32 {
+            scroll_top = scroll_top.saturating_sub(1);
+        } else if key_code == KEY_DOWN || key_code == 'j' as i32 {
+            if scroll_top + inner_height < total_lines {
+                scroll_top += 1;
             }
-        } else if k == KEY_DOWN {
-            if top + inner_h < nlines {
-                top += 1;
-            }
-        } else if k == KEY_PPAGE {
-            top = top.saturating_sub(inner_h - 1);
-        } else if k == KEY_NPAGE {
-            top += inner_h - 1;
-        } else if k == KEY_HOME {
-            top = 0;
-        } else if k == KEY_END {
-            top = nlines.saturating_sub(inner_h);
-        } else if k == KEY_MOUSE {
-            let mut me: MEVENT = unsafe { std::mem::zeroed() };
-            while getmouse(&mut me) == OK {}
-        } else if k == KEY_RESIZE {
-            // ignore
-        } else if k == 27 || k == '\n' as i32 || k == '\r' as i32 || k == 'q' as i32 {
+        } else if key_code == KEY_PPAGE {
+            scroll_top = scroll_top.saturating_sub(inner_height - 1);
+        } else if key_code == KEY_NPAGE {
+            scroll_top += inner_height - 1;
+        } else if key_code == KEY_HOME {
+            scroll_top = 0;
+        } else if key_code == KEY_END {
+            scroll_top = total_lines.saturating_sub(inner_height);
+        } else if key_code == KEY_MOUSE {
+            let mut mouse_event: MEVENT = unsafe { zeroed() };
+            while getmouse(&raw mut mouse_event) == OK {}
+        } else if key_code == 27
+            || key_code == '\n' as i32
+            || key_code == '\r' as i32
+            || key_code == 'q' as i32
+        {
             break;
-        } else if k == 'k' as i32 {
-            if top > 0 {
-                top -= 1;
-            }
-        } else if k == 'j' as i32 {
-            if top + inner_h < nlines {
-                top += 1;
-            }
         }
     }
-    delwin(w);
+    delwin(viewer_window);
     clearok(stdscr(), true);
     touchwin(stdscr());
     refresh();
