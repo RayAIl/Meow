@@ -217,13 +217,6 @@ export TERM=xterm-256color
 
 You're missing the ncurses development libraries. See the [Dependencies](#dependencies) section above for installation commands.
 
-## Contributing
-
-Pull requests are welcome! Please ensure:
-- Code compiles without warnings
-- `cargo clippy` passes
-- The GitHub Actions build passes
-
 ## Acknowledgements
 
 - [Sycorlax](https://github.com/Sycorlax/Meowdo) – original meowdo design and implementation
