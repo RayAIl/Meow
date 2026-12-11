@@ -4,14 +4,17 @@
 
 #![warn(clippy::all, clippy::pedantic)]
 
-use crate::constants::{C_BORDER, C_TOPBAR, ML_COLS, ML_LINES};
-use crate::textutil::clamp_bytes;
+use crate::{
+    constants::{C_BORDER, C_TOPBAR, ML_COLS, ML_LINES},
+    settings::{self, Language},
+    textutil::clamp_bytes,
+};
 
 use ncurses::{
     A_BOLD, A_DIM, A_REVERSE, COLOR_PAIR, ERR, KEY_BACKSPACE, KEY_DC, KEY_DOWN, KEY_END, KEY_F,
     KEY_HOME, KEY_LEFT, KEY_MOUSE, KEY_NPAGE, KEY_PPAGE, KEY_RIGHT, KEY_UP, MEVENT, OK, WINDOW,
-    box_, chtype, clearok, delwin, getmaxx, getmaxy, getmouse, keypad, mvwaddch, mvwaddstr,
-    newwin, refresh, stdscr, touchwin, waddstr, wattroff, wattron, werase, wgetch, wmove, wrefresh,
+    box_, chtype, clearok, delwin, getmaxx, getmaxy, getmouse, keypad, mvwaddch, mvwaddstr, newwin,
+    refresh, stdscr, touchwin, waddstr, wattroff, wattron, werase, wgetch, wmove, wrefresh,
 };
 use std::{mem::zeroed, str::from_utf8};
 
@@ -144,7 +147,14 @@ impl MlEditor {
         }
     }
 
-    fn draw(&self, window: WINDOW, height: i32, title: &str, scroll_top: usize) {
+    fn draw(
+        &self,
+        window: WINDOW,
+        height: i32,
+        title: &str,
+        scroll_top: usize,
+        language: Language,
+    ) {
         werase(window);
         wattron(window, COLOR_PAIR(C_BORDER) | A_BOLD);
         box_(window, 0, 0);
@@ -153,7 +163,7 @@ impl MlEditor {
         let _ = mvwaddstr(window, 0, 2, &format!(" {title} "));
         wattroff(window, COLOR_PAIR(C_TOPBAR) | A_BOLD);
         wattron(window, A_DIM);
-        let _ = mvwaddstr(window, height - 1, 2, " Enter:new line  Ctrl-G:save  Esc:cancel ");
+        let _ = mvwaddstr(window, height - 1, 2, settings::text(language).editor_help);
         wattroff(window, A_DIM);
 
         let text_top = 2;
@@ -236,17 +246,33 @@ fn read_editor_key(window: WINDOW) -> EditorKey {
         }
         utf8_bytes.push(next_byte as u8);
     }
-    match from_utf8(&utf8_bytes).ok().and_then(|text| text.chars().next()) {
+    match from_utf8(&utf8_bytes)
+        .ok()
+        .and_then(|text| text.chars().next())
+    {
         Some(character) => EditorKey::Char(character),
         None => EditorKey::None,
     }
 }
 
-pub fn popup_edit_ml(title: &str, initial: &str, maxlen: usize) -> Option<String> {
+pub fn popup_edit_ml(
+    title: &str,
+    initial: &str,
+    maxlen: usize,
+    language: Language,
+) -> Option<String> {
     let screen_rows = getmaxy(stdscr());
     let screen_cols = getmaxx(stdscr());
-    let popup_width = if screen_cols < 74 { screen_cols - 4 } else { 74 };
-    let popup_height = if screen_rows < 16 { screen_rows - 2 } else { 14 };
+    let popup_width = if screen_cols < 74 {
+        screen_cols - 4
+    } else {
+        74
+    };
+    let popup_height = if screen_rows < 16 {
+        screen_rows - 2
+    } else {
+        14
+    };
     if popup_width < 30 || popup_height < 8 {
         return None;
     }
@@ -271,7 +297,7 @@ pub fn popup_edit_ml(title: &str, initial: &str, maxlen: usize) -> Option<String
             scroll_top = editor.cursor_line - max_visible + 1;
         }
 
-        editor.draw(popup_window, popup_height, title, scroll_top);
+        editor.draw(popup_window, popup_height, title, scroll_top, language);
         wmove(
             popup_window,
             2 + (editor.cursor_line - scroll_top) as i32,
@@ -329,7 +355,7 @@ pub fn popup_edit_ml(title: &str, initial: &str, maxlen: usize) -> Option<String
 
 // ------ Многострочный просмотрщик (только чтение) ------
 
-pub fn view_multiline(title: &str, text: &str) {
+pub fn view_multiline(title: &str, text: &str, language: Language) {
     let line_width = ML_COLS + 7; // символов в строке просмотрщика
     let max_lines = 256usize;
     let mut lines: Vec<Vec<char>> = vec![Vec::new()];
@@ -356,8 +382,16 @@ pub fn view_multiline(title: &str, text: &str) {
 
     let screen_rows = getmaxy(stdscr());
     let screen_cols = getmaxx(stdscr());
-    let popup_width = if screen_cols < 74 { screen_cols - 4 } else { 74 };
-    let popup_height = if screen_rows < 16 { screen_rows - 2 } else { 14 };
+    let popup_width = if screen_cols < 74 {
+        screen_cols - 4
+    } else {
+        74
+    };
+    let popup_height = if screen_rows < 16 {
+        screen_rows - 2
+    } else {
+        14
+    };
     if popup_width < 30 || popup_height < 8 {
         return;
     }
@@ -384,17 +418,15 @@ pub fn view_multiline(title: &str, text: &str) {
         let _ = mvwaddstr(viewer_window, 0, 2, &format!(" {title} (view) "));
         wattroff(viewer_window, COLOR_PAIR(C_TOPBAR) | A_BOLD);
         wattron(viewer_window, A_DIM);
-        let _ = mvwaddstr(
-            viewer_window,
-            popup_height - 1,
-            2,
-            &format!(
-                " line {}-{} of {}   j/k,PgUp/Dn  Esc close ",
-                scroll_top + 1,
-                (scroll_top + inner_height).min(total_lines),
-                total_lines
-            ),
-        );
+        let help_line = settings::text(language)
+            .viewer_help
+            .replace("{0}", &(scroll_top + 1).to_string())
+            .replace(
+                "{1}",
+                &(scroll_top + inner_height).min(total_lines).to_string(),
+            )
+            .replace("{2}", &total_lines.to_string());
+        let _ = mvwaddstr(viewer_window, popup_height - 1, 2, &help_line);
         wattroff(viewer_window, A_DIM);
         for line_offset in 0..inner_height {
             if scroll_top + line_offset >= total_lines {

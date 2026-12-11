@@ -2,10 +2,12 @@
 
 #![warn(clippy::all, clippy::pedantic)]
 
-use crate::constants::MAX_UTAGS;
-use crate::model::{Note, Todo, View, is_hidden, todo_class};
-use crate::settings::Language;
-use crate::storage;
+use crate::{
+    constants::MAX_UTAGS,
+    model::{Note, Todo, View, is_hidden, todo_class},
+    settings::Language,
+    storage,
+};
 use std::path::PathBuf;
 
 pub struct App {
@@ -189,7 +191,8 @@ impl App {
             self.sched_vis.push(task_index);
         }
         let todos = &self.todos;
-        self.sched_vis.sort_by_key(|&task_index| todos[task_index].sched_at);
+        self.sched_vis
+            .sort_by_key(|&task_index| todos[task_index].sched_at);
         if self.sel_sched >= self.sched_vis.len() {
             self.sel_sched = self.sched_vis.len().saturating_sub(1);
         }

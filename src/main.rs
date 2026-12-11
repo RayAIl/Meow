@@ -17,16 +17,17 @@ mod ui;
 use ncurses::{
     BUTTON1_CLICKED, BUTTON1_DOUBLE_CLICKED, BUTTON4_PRESSED, BUTTON5_PRESSED, CURSOR_VISIBILITY,
     ERR, KEY_BTAB, KEY_DC, KEY_DOWN, KEY_END, KEY_ENTER, KEY_HOME, KEY_LEFT, KEY_MOUSE, KEY_NPAGE,
-    KEY_PPAGE, KEY_RESIZE, KEY_RIGHT, KEY_UP, LcCategory, MEVENT, OK, cbreak, curs_set, doupdate,
-    endwin, erase, getch, getmaxyx, getmouse, has_colors, initscr, keypad, mmask_t, mousemask,
-    nodelay, noecho, refresh, set_escdelay, setlocale, start_color, stdscr, timeout,
-    use_default_colors,
+    KEY_PPAGE, KEY_RIGHT, KEY_UP, LcCategory, MEVENT, OK, cbreak, curs_set, doupdate, endwin,
+    erase, getch, getmaxyx, getmouse, has_colors, initscr, keypad, mmask_t, mousemask, nodelay,
+    noecho, refresh, set_escdelay, setlocale, start_color, stdscr, timeout, use_default_colors,
 };
 
-use crate::constants::{LIST_Y0, MAX_DESC, MAX_LINE, MAX_NOTE, MAX_NOTES, MAX_TAG, MAX_TODOS};
-use crate::model::{Note, Todo, View, is_hidden, todo_class};
-use crate::state::App;
-use crate::ui::Layout;
+use crate::{
+    constants::{LIST_Y0, MAX_DESC, MAX_LINE, MAX_NOTE, MAX_NOTES, MAX_TAG, MAX_TODOS},
+    model::{Note, Todo, View, is_hidden, todo_class},
+    state::App,
+    ui::Layout,
+};
 use std::{
     env::{args, var_os},
     mem::zeroed,
@@ -125,28 +126,48 @@ fn cli_theme_arg(arguments: &[String]) -> String {
 fn open_selected_memo(app: &mut App) {
     match app.view {
         View::Notes => {
-            let Some(note_index) = app.selected_note_index() else { return; };
+            let Some(note_index) = app.selected_note_index() else {
+                return;
+            };
             let text = app.notes[note_index].text.clone();
             if !text.is_empty() {
-                editor::view_multiline("NOTE", &text);
-            } else if let Some(new_text) = editor::popup_edit_ml("Edit note", &text, MAX_NOTE) {
+                editor::view_multiline(
+                    settings::text(app.language).title_note_view,
+                    &text,
+                    app.language,
+                );
+            } else if let Some(new_text) = editor::popup_edit_ml(
+                settings::text(app.language).title_edit_note,
+                &text,
+                MAX_NOTE,
+                app.language,
+            ) {
                 app.notes[note_index].text = new_text;
                 storage::save(app);
                 app.rebuild_note_vis();
-                app.set_smsg("note updated! nya~");
+                app.set_smsg(settings::text(app.language).msg_note_updated);
             }
         }
         View::Sched | View::Tasks => {
-            let Some(task_index) = app.selected_todo_index() else { return; };
+            let Some(task_index) = app.selected_todo_index() else {
+                return;
+            };
             let description = app.todos[task_index].desc.clone();
             if !description.is_empty() {
-                editor::view_multiline("DESCRIPTION", &description);
-            } else if let Some(new_description) =
-                editor::popup_edit_ml("Task description", &description, MAX_DESC)
-            {
+                editor::view_multiline(
+                    settings::text(app.language).title_desc_view,
+                    &description,
+                    app.language,
+                );
+            } else if let Some(new_description) = editor::popup_edit_ml(
+                settings::text(app.language).title_task_desc,
+                &description,
+                MAX_DESC,
+                app.language,
+            ) {
                 app.todos[task_index].desc = new_description;
                 storage::save(app);
-                app.set_smsg("description saved! nya~");
+                app.set_smsg(settings::text(app.language).msg_desc_saved);
             }
         }
     }
@@ -154,13 +175,20 @@ fn open_selected_memo(app: &mut App) {
 }
 
 fn edit_selected_note(app: &mut App) {
-    let Some(note_index) = app.selected_note_index() else { return; };
+    let Some(note_index) = app.selected_note_index() else {
+        return;
+    };
     let text = app.notes[note_index].text.clone();
-    if let Some(new_text) = editor::popup_edit_ml("Edit note", &text, MAX_NOTE) {
+    if let Some(new_text) = editor::popup_edit_ml(
+        settings::text(app.language).title_edit_note,
+        &text,
+        MAX_NOTE,
+        app.language,
+    ) {
         app.notes[note_index].text = new_text;
         storage::save(app);
         app.rebuild_note_vis();
-        app.set_smsg("note updated! nya~");
+        app.set_smsg(settings::text(app.language).msg_note_updated);
     }
     flush_input();
 }
@@ -286,7 +314,7 @@ fn main() {
         }
 
         if layout == Layout::TooSmall {
-            ui::draw_toosmall(rows, cols);
+            ui::draw_toosmall(rows, cols, app.language);
             timeout(200);
             let key_code = getch();
             if key_code == 'q' as i32 {
@@ -303,11 +331,15 @@ fn main() {
             storage::save(&app);
             app.rebuild_vis(now);
             app.rebuild_sched_vis(now);
-            app.set_smsg("scheduled task arrived! nya~");
+            app.set_smsg(settings::text(app.language).msg_scheduled_arrived);
         }
         app.recount(now);
 
-        let pane_width = if layout == Layout::Full { left_width } else { cols };
+        let pane_width = if layout == Layout::Full {
+            left_width
+        } else {
+            cols
+        };
         let visible_rows = (content_height - LIST_Y0 - 1).max(1) as usize;
         let page_step = (visible_rows / 2).max(1);
 
@@ -372,7 +404,7 @@ fn main() {
                 app.rebuild_vis(now);
                 app.rebuild_note_vis();
                 app.rebuild_sched_vis(now);
-                app.set_smsg("filters cleared~");
+                app.set_smsg(settings::text(app.language).msg_filters_cleared);
                 continue;
             }
             decoded_key = if escape_first == 'O' as i32 {
@@ -465,12 +497,12 @@ fn main() {
             },
             KEY_NPAGE => match app.view {
                 View::Sched => {
-                    app.sel_sched = (app.sel_sched + page_step)
-                        .min(app.sched_vis.len().saturating_sub(1));
+                    app.sel_sched =
+                        (app.sel_sched + page_step).min(app.sched_vis.len().saturating_sub(1));
                 }
                 View::Notes => {
-                    app.sel_note = (app.sel_note + page_step)
-                        .min(app.note_vis.len().saturating_sub(1));
+                    app.sel_note =
+                        (app.sel_note + page_step).min(app.note_vis.len().saturating_sub(1));
                 }
                 View::Tasks => {
                     app.sel = (app.sel + page_step).min(app.vis.len().saturating_sub(1));
@@ -500,7 +532,11 @@ fn main() {
                                 storage::save(&app);
                                 app.rebuild_note_vis();
                                 app.sel_note = next_index;
-                                app.set_smsg(if direction > 0 { "moved down~" } else { "moved up!" });
+                                app.set_smsg(if direction > 0 {
+                                    settings::text(app.language).msg_moved_down
+                                } else {
+                                    settings::text(app.language).msg_moved_up
+                                });
                             }
                         }
                     }
@@ -520,9 +556,13 @@ fn main() {
                                     storage::save(&app);
                                     app.rebuild_vis(timeutil::now());
                                     app.sel = next_index;
-                                    app.set_smsg(if direction > 0 { "moved down~" } else { "moved up!" });
+                                    app.set_smsg(if direction > 0 {
+                                        settings::text(app.language).msg_moved_down
+                                    } else {
+                                        settings::text(app.language).msg_moved_up
+                                    });
                                 } else {
-                                    app.set_smsg("can't move past pinned/done~");
+                                    app.set_smsg(settings::text(app.language).msg_cant_move);
                                 }
                             }
                         }
@@ -533,20 +573,25 @@ fn main() {
             code if code == 'n' as i32 => {
                 match app.view {
                     View::Sched => {
-                        if let Some(text) =
-                            popup::popup("New scheduled task", "what needs doing?", "", MAX_LINE)
-                            && !text.is_empty()
+                        if let Some(text) = popup::popup(
+                            settings::text(app.language).title_new_scheduled,
+                            settings::text(app.language).hint_new_task,
+                            "",
+                            MAX_LINE,
+                            app.language,
+                        ) && !text.is_empty()
                         {
-                            let hint = timeutil::sched_hint(timeutil::now());
+                            let hint = timeutil::sched_hint(timeutil::now(), app.language);
                             let mut scheduled_when = 0i64;
                             let schedule_result = popup::popup_impl(
-                                "Schedule",
+                                settings::text(app.language).title_schedule,
                                 &hint,
                                 "",
                                 MAX_LINE,
                                 Some(&mut |input: &str| match popup::validate_sched_time(
                                     input,
                                     timeutil::now(),
+                                    app.language,
                                 ) {
                                     Ok(when) => {
                                         scheduled_when = when;
@@ -554,6 +599,7 @@ fn main() {
                                     }
                                     Err(error) => Err(error),
                                 }),
+                                app.language,
                             );
                             if schedule_result.is_some() && app.todos.len() < MAX_TODOS {
                                 let mut todo = Todo::default();
@@ -563,7 +609,12 @@ fn main() {
                                 todo.sched_at = scheduled_when;
                                 app.todos.push(todo);
                                 let task_index = app.todos.len() - 1;
-                                let memo = editor::popup_edit_ml("Task description", "", MAX_DESC);
+                                let memo = editor::popup_edit_ml(
+                                    settings::text(app.language).title_task_desc,
+                                    "",
+                                    MAX_DESC,
+                                    app.language,
+                                );
                                 let memo_saved = memo.is_some();
                                 if let Some(description) = memo {
                                     app.todos[task_index].desc = description;
@@ -574,7 +625,8 @@ fn main() {
                                 let now = timeutil::now();
                                 app.rebuild_vis(now);
                                 app.rebuild_sched_vis(now);
-                                for (visible_index, &todo_index) in app.sched_vis.iter().enumerate() {
+                                for (visible_index, &todo_index) in app.sched_vis.iter().enumerate()
+                                {
                                     if app.todos[todo_index].created_at == created_at
                                         && app.todos[todo_index].text == task_text
                                     {
@@ -584,17 +636,25 @@ fn main() {
                                 }
                                 let timestamp_text = timeutil::fmt_ts(scheduled_when);
                                 let schedule_message = if memo_saved {
-                                    format!("will appear {timestamp_text}, description saved! nya~")
+                                    settings::text(app.language)
+                                        .msg_will_appear_desc
+                                        .replace("{}", &timestamp_text)
                                 } else {
-                                    format!("will appear {timestamp_text}~")
+                                    settings::text(app.language)
+                                        .msg_will_appear
+                                        .replace("{}", &timestamp_text)
                                 };
                                 app.set_smsg(&schedule_message);
                             }
                         }
                     }
                     View::Notes => {
-                        if let Some(note_text) = editor::popup_edit_ml("New note", "", MAX_NOTE)
-                            && app.notes.len() < MAX_NOTES
+                        if let Some(note_text) = editor::popup_edit_ml(
+                            settings::text(app.language).title_new_note,
+                            "",
+                            MAX_NOTE,
+                            app.language,
+                        ) && app.notes.len() < MAX_NOTES
                         {
                             app.notes.push(Note {
                                 text: note_text,
@@ -603,13 +663,17 @@ fn main() {
                             storage::save(&app);
                             app.rebuild_note_vis();
                             app.sel_note = app.note_vis.len().saturating_sub(1);
-                            app.set_smsg("note added! nya~");
+                            app.set_smsg(settings::text(app.language).msg_note_added);
                         }
                     }
                     View::Tasks => {
-                        if let Some(text) =
-                            popup::popup("New task", "what needs doing?", "", MAX_LINE)
-                            && !text.is_empty()
+                        if let Some(text) = popup::popup(
+                            settings::text(app.language).title_new_task,
+                            settings::text(app.language).hint_new_task,
+                            "",
+                            MAX_LINE,
+                            app.language,
+                        ) && !text.is_empty()
                             && app.todos.len() < MAX_TODOS
                         {
                             let mut todo = Todo::default();
@@ -622,7 +686,12 @@ fn main() {
                             todo.text = text;
                             app.todos.push(todo);
                             let task_index = app.todos.len() - 1;
-                            let memo = editor::popup_edit_ml("Task description", "", MAX_DESC);
+                            let memo = editor::popup_edit_ml(
+                                settings::text(app.language).title_task_desc,
+                                "",
+                                MAX_DESC,
+                                app.language,
+                            );
                             let memo_saved = memo.is_some();
                             if let Some(description) = memo {
                                 app.todos[task_index].desc = description;
@@ -641,9 +710,9 @@ fn main() {
                                 }
                             }
                             app.set_smsg(if memo_saved {
-                                "task + description saved! nya~"
+                                settings::text(app.language).msg_task_desc_added
                             } else {
-                                "task added! nya~"
+                                settings::text(app.language).msg_task_added
                             });
                         }
                     }
@@ -656,9 +725,13 @@ fn main() {
                     edit_selected_note(&mut app);
                 } else if let Some(task_index) = app.selected_todo_index() {
                     let text = app.todos[task_index].text.clone();
-                    if let Some(new_text) =
-                        popup::popup("Edit task", "edit text  (Esc=cancel)", &text, MAX_LINE)
-                        && !new_text.is_empty()
+                    if let Some(new_text) = popup::popup(
+                        settings::text(app.language).title_edit_task,
+                        settings::text(app.language).hint_edit_task,
+                        &text,
+                        MAX_LINE,
+                        app.language,
+                    ) && !new_text.is_empty()
                     {
                         app.todos[task_index].text = new_text;
                         storage::save(&app);
@@ -668,7 +741,7 @@ fn main() {
                         } else {
                             app.rebuild_vis(now);
                         }
-                        app.set_smsg("task updated! nya~");
+                        app.set_smsg(settings::text(app.language).msg_task_updated);
                     }
                 }
                 flush_input();
@@ -679,17 +752,25 @@ fn main() {
                     if let Some(note_index) = app.selected_note_index() {
                         let text = app.notes[note_index].text.clone();
                         if text.is_empty() {
-                            app.set_smsg("empty note (press e to write)");
+                            app.set_smsg(settings::text(app.language).msg_empty_note);
                         } else {
-                            editor::view_multiline("NOTE", &text);
+                            editor::view_multiline(
+                                settings::text(app.language).title_note_view,
+                                &text,
+                                app.language,
+                            );
                         }
                     }
                 } else if let Some(task_index) = app.selected_todo_index() {
                     let description = app.todos[task_index].desc.clone();
                     if description.is_empty() {
-                        app.set_smsg("no description (press m to add)");
+                        app.set_smsg(settings::text(app.language).msg_no_desc);
                     } else {
-                        editor::view_multiline("DESCRIPTION", &description);
+                        editor::view_multiline(
+                            settings::text(app.language).title_desc_view,
+                            &description,
+                            app.language,
+                        );
                     }
                 }
                 flush_input();
@@ -700,12 +781,15 @@ fn main() {
                     edit_selected_note(&mut app);
                 } else if let Some(task_index) = app.selected_todo_index() {
                     let description = app.todos[task_index].desc.clone();
-                    if let Some(new_description) =
-                        editor::popup_edit_ml("Task description", &description, MAX_DESC)
-                    {
+                    if let Some(new_description) = editor::popup_edit_ml(
+                        settings::text(app.language).title_task_desc,
+                        &description,
+                        MAX_DESC,
+                        app.language,
+                    ) {
                         app.todos[task_index].desc = new_description;
                         storage::save(&app);
-                        app.set_smsg("description saved! nya~");
+                        app.set_smsg(settings::text(app.language).msg_desc_saved);
                     }
                 }
                 flush_input();
@@ -725,7 +809,10 @@ fn main() {
                                     && mouse_event.x <= app.tab_x1[tab_index]
                                 {
                                     if View::from_index(tab_index) != app.view {
-                                        app.switch_view(View::from_index(tab_index), timeutil::now());
+                                        app.switch_view(
+                                            View::from_index(tab_index),
+                                            timeutil::now(),
+                                        );
                                     }
                                     break;
                                 }
@@ -740,7 +827,9 @@ fn main() {
                                 let active_count = app.active_len();
                                 if visible_index < active_count {
                                     app.set_active_sel(visible_index);
-                                    if (mouse_event.bstate & (BUTTON1_DOUBLE_CLICKED as mmask_t)) != 0 {
+                                    if (mouse_event.bstate & (BUTTON1_DOUBLE_CLICKED as mmask_t))
+                                        != 0
+                                    {
                                         open_selected_memo(&mut app);
                                     }
                                 }
@@ -802,11 +891,11 @@ fn main() {
                     let all_done = app.todos.iter().all(|todo| todo.done);
                     if all_done && !app.todos.is_empty() {
                         app.celebrate = 10;
-                        app.set_smsg("ALL DONE!! purrfect!! =^..^=");
+                        app.set_smsg(settings::text(app.language).msg_all_done);
                     } else if app.todos[task_index].done {
-                        app.set_smsg("done! good job :3");
+                        app.set_smsg(settings::text(app.language).msg_done);
                     } else {
-                        app.set_smsg("back to pending~");
+                        app.set_smsg(settings::text(app.language).msg_back_pending);
                     }
                 }
             }
@@ -819,18 +908,18 @@ fn main() {
                     app.rebuild_vis(timeutil::now());
                     app.sel = app.sel.min(app.vis.len().saturating_sub(1));
                     app.set_smsg(if app.todos[task_index].pinned {
-                        "pinned! *"
+                        settings::text(app.language).msg_pinned
                     } else {
-                        "unpinned~"
+                        settings::text(app.language).msg_unpinned
                     });
                 }
             }
 
             code if code == 't' as i32 => {
                 if app.view == View::Tasks && !app.vis.is_empty() {
-                    let mut hint = String::from("enter tag (blank=clear)");
+                    let mut hint = String::from(settings::text(app.language).hint_set_tag);
                     if !app.utags.is_empty() {
-                        hint = String::from("existing: ");
+                        hint = String::from(settings::text(app.language).hint_tag_existing);
                         for unique_tag in app.utags.iter().take(6) {
                             hint.push('#');
                             hint.push_str(unique_tag);
@@ -838,11 +927,17 @@ fn main() {
                         }
                     }
                     // Esc в попапе — отмена: тег не трогаем.
-                    if let Some(tag_input) = popup::popup("Set tag", &hint, "", MAX_TAG) {
+                    if let Some(tag_input) = popup::popup(
+                        settings::text(app.language).title_set_tag,
+                        &hint,
+                        "",
+                        MAX_TAG,
+                        app.language,
+                    ) {
                         let task_index = app.vis[app.sel];
                         if tag_input.is_empty() {
                             app.todos[task_index].tag = "none".to_string();
-                            app.set_smsg("tag cleared");
+                            app.set_smsg(settings::text(app.language).msg_tag_cleared);
                         } else {
                             let mut clean_tag = String::new();
                             for character in tag_input.chars() {
@@ -854,7 +949,7 @@ fn main() {
                                 }
                             }
                             app.todos[task_index].tag = clean_tag;
-                            app.set_smsg("tag set!");
+                            app.set_smsg(settings::text(app.language).msg_tag_set);
                         }
                         storage::save(&app);
                         app.rebuild_vis(timeutil::now());
@@ -869,48 +964,64 @@ fn main() {
                     View::Sched => {
                         if !app.sched_vis.is_empty() {
                             let task_index = app.sched_vis[app.sel_sched];
-                            let label: String = app.todos[task_index].text.chars().take(40).collect();
-                            let prompt = format!("delete scheduled \"{label}\"? y/N");
-                            let answer = popup::popup(&prompt, "", "", 8).unwrap_or_default();
+                            let label: String =
+                                app.todos[task_index].text.chars().take(40).collect();
+                            let prompt = settings::text(app.language)
+                                .delete_sched_prompt
+                                .replace("{}", &label);
+                            let answer =
+                                popup::popup(&prompt, "", "", 8, app.language).unwrap_or_default();
                             if answer.starts_with('y') || answer.starts_with('Y') {
                                 app.todos.remove(task_index);
                                 storage::save(&app);
                                 let now = timeutil::now();
                                 app.rebuild_vis(now);
                                 app.rebuild_sched_vis(now);
-                                app.sel_sched = app.sel_sched.min(app.sched_vis.len().saturating_sub(1));
+                                app.sel_sched =
+                                    app.sel_sched.min(app.sched_vis.len().saturating_sub(1));
                                 app.tags_dirty = true;
-                                app.set_smsg("deleted! poof~");
+                                app.set_smsg(settings::text(app.language).msg_deleted);
                             }
                         }
                     }
                     View::Notes => {
                         if !app.note_vis.is_empty() {
-                            let answer = popup::popup("delete this note? y/N", "", "", 8)
-                                .unwrap_or_default();
+                            let answer = popup::popup(
+                                settings::text(app.language).delete_note_prompt,
+                                "",
+                                "",
+                                8,
+                                app.language,
+                            )
+                            .unwrap_or_default();
                             if answer.starts_with('y') || answer.starts_with('Y') {
                                 let note_index = app.note_vis[app.sel_note];
                                 app.notes.remove(note_index);
                                 storage::save(&app);
                                 app.rebuild_note_vis();
-                                app.sel_note = app.sel_note.min(app.note_vis.len().saturating_sub(1));
-                                app.set_smsg("deleted! poof~");
+                                app.sel_note =
+                                    app.sel_note.min(app.note_vis.len().saturating_sub(1));
+                                app.set_smsg(settings::text(app.language).msg_deleted);
                             }
                         }
                     }
                     View::Tasks => {
                         if !app.vis.is_empty() {
                             let task_index = app.vis[app.sel];
-                            let label: String = app.todos[task_index].text.chars().take(40).collect();
-                            let prompt = format!("delete \"{label}\"? y/N");
-                            let answer = popup::popup(&prompt, "", "", 8).unwrap_or_default();
+                            let label: String =
+                                app.todos[task_index].text.chars().take(40).collect();
+                            let prompt = settings::text(app.language)
+                                .delete_prompt
+                                .replace("{}", &label);
+                            let answer =
+                                popup::popup(&prompt, "", "", 8, app.language).unwrap_or_default();
                             if answer.starts_with('y') || answer.starts_with('Y') {
                                 app.todos.remove(task_index);
                                 storage::save(&app);
                                 app.rebuild_vis(timeutil::now());
                                 app.sel = app.sel.min(app.vis.len().saturating_sub(1));
                                 app.tags_dirty = true;
-                                app.set_smsg("deleted! poof~");
+                                app.set_smsg(settings::text(app.language).msg_deleted);
                             }
                         }
                     }
@@ -922,10 +1033,17 @@ fn main() {
                 match app.view {
                     View::Sched => {
                         if !app.sched_vis.is_empty() {
-                            let prompt =
-                                format!("delete ALL {} scheduled tasks? y/N", app.sched_vis.len());
-                            let answer = popup::popup(&prompt, "!! THIS CANNOT BE UNDONE !!", "", 8)
-                                .unwrap_or_default();
+                            let prompt = settings::text(app.language)
+                                .delete_all_sched
+                                .replace("{}", &app.sched_vis.len().to_string());
+                            let answer = popup::popup(
+                                &prompt,
+                                settings::text(app.language).hint_cannot_undo,
+                                "",
+                                8,
+                                app.language,
+                            )
+                            .unwrap_or_default();
                             if answer.starts_with('y') || answer.starts_with('Y') {
                                 let now = timeutil::now();
                                 app.todos.retain(|todo| !is_hidden(todo, now));
@@ -935,30 +1053,46 @@ fn main() {
                                 app.rebuild_vis(now);
                                 app.rebuild_sched_vis(now);
                                 app.tags_dirty = true;
-                                app.set_smsg("clean slate! fresh start nya~");
+                                app.set_smsg(settings::text(app.language).msg_clean_slate);
                             }
                         }
                     }
                     View::Notes => {
                         if !app.notes.is_empty() {
-                            let prompt = format!("delete ALL {} notes? y/N", app.notes.len());
-                            let answer = popup::popup(&prompt, "!! THIS CANNOT BE UNDONE !!", "", 8)
-                                .unwrap_or_default();
+                            let prompt = settings::text(app.language)
+                                .delete_all_notes
+                                .replace("{}", &app.notes.len().to_string());
+                            let answer = popup::popup(
+                                &prompt,
+                                settings::text(app.language).hint_cannot_undo,
+                                "",
+                                8,
+                                app.language,
+                            )
+                            .unwrap_or_default();
                             if answer.starts_with('y') || answer.starts_with('Y') {
                                 app.notes.clear();
                                 app.sel_note = 0;
                                 app.note_top = 0;
                                 storage::save(&app);
                                 app.rebuild_note_vis();
-                                app.set_smsg("clean slate! fresh start nya~");
+                                app.set_smsg(settings::text(app.language).msg_clean_slate);
                             }
                         }
                     }
                     View::Tasks => {
                         if !app.todos.is_empty() {
-                            let prompt = format!("delete ALL {} tasks? y/N", app.todos.len());
-                            let answer = popup::popup(&prompt, "!! THIS CANNOT BE UNDONE !!", "", 8)
-                                .unwrap_or_default();
+                            let prompt = settings::text(app.language)
+                                .delete_all_tasks
+                                .replace("{}", &app.todos.len().to_string());
+                            let answer = popup::popup(
+                                &prompt,
+                                settings::text(app.language).hint_cannot_undo,
+                                "",
+                                8,
+                                app.language,
+                            )
+                            .unwrap_or_default();
                             if answer.starts_with('y') || answer.starts_with('Y') {
                                 app.todos.clear();
                                 app.sel = 0;
@@ -966,7 +1100,7 @@ fn main() {
                                 storage::save(&app);
                                 app.rebuild_vis(timeutil::now());
                                 app.tags_dirty = true;
-                                app.set_smsg("clean slate! fresh start nya~");
+                                app.set_smsg(settings::text(app.language).msg_clean_slate);
                             }
                         }
                     }
@@ -987,17 +1121,19 @@ fn main() {
                     View::Sched => {
                         if !app.sched_vis.is_empty() {
                             let task_index = app.sched_vis[app.sel_sched];
-                            let current_schedule = timeutil::fmt_ymd(app.todos[task_index].sched_at);
-                            let hint = timeutil::sched_hint(timeutil::now());
+                            let current_schedule =
+                                timeutil::fmt_ymd(app.todos[task_index].sched_at);
+                            let hint = timeutil::sched_hint(timeutil::now(), app.language);
                             let mut scheduled_when = 0i64;
                             let schedule_result = popup::popup_impl(
-                                "Reschedule",
+                                settings::text(app.language).title_reschedule,
                                 &hint,
                                 &current_schedule,
                                 MAX_LINE,
                                 Some(&mut |input: &str| match popup::validate_sched_time(
                                     input,
                                     timeutil::now(),
+                                    app.language,
                                 ) {
                                     Ok(when) => {
                                         scheduled_when = when;
@@ -1005,6 +1141,7 @@ fn main() {
                                     }
                                     Err(error) => Err(error),
                                 }),
+                                app.language,
                             );
                             if schedule_result.is_some() {
                                 app.todos[task_index].sched_at = scheduled_when;
@@ -1022,16 +1159,17 @@ fn main() {
                     }
                     View::Tasks if !app.vis.is_empty() => {
                         let task_index = app.vis[app.sel];
-                        let hint = timeutil::sched_hint(timeutil::now());
+                        let hint = timeutil::sched_hint(timeutil::now(), app.language);
                         let mut scheduled_when = 0i64;
                         let schedule_result = popup::popup_impl(
-                            "Schedule task",
+                            settings::text(app.language).title_schedule_task,
                             &hint,
                             "",
                             MAX_LINE,
                             Some(&mut |input: &str| match popup::validate_sched_time(
                                 input,
                                 timeutil::now(),
+                                app.language,
                             ) {
                                 Ok(when) => {
                                     scheduled_when = when;
@@ -1039,6 +1177,7 @@ fn main() {
                                 }
                                 Err(error) => Err(error),
                             }),
+                            app.language,
                         );
                         if schedule_result.is_some() {
                             app.todos[task_index].sched_at = scheduled_when;
@@ -1047,7 +1186,10 @@ fn main() {
                             app.rebuild_vis(now);
                             app.rebuild_sched_vis(now);
                             app.tags_dirty = true;
-                            app.set_smsg(&format!("will appear {}~", timeutil::fmt_ts(scheduled_when)));
+                            app.set_smsg(&format!(
+                                "will appear {}~",
+                                timeutil::fmt_ts(scheduled_when)
+                            ));
                         }
                     }
                     _ => {}
@@ -1065,13 +1207,19 @@ fn main() {
                     app.rebuild_vis(now);
                     app.rebuild_sched_vis(now);
                     app.tags_dirty = true;
-                    app.set_smsg("released to tasks! nya~");
+                    app.set_smsg(settings::text(app.language).msg_released);
                 }
             }
 
             code if code == '/' as i32 => {
                 // Esc в попапе — отмена: прежний поиск сохраняем.
-                if let Some(search_text) = popup::popup("Search", "type to filter~", "", MAX_LINE) {
+                if let Some(search_text) = popup::popup(
+                    settings::text(app.language).title_search,
+                    settings::text(app.language).hint_search,
+                    "",
+                    MAX_LINE,
+                    app.language,
+                ) {
                     app.search = search_text;
                     app.sel = 0;
                     app.list_top = 0;
@@ -1093,7 +1241,7 @@ fn main() {
                     app.sel = 0;
                     app.list_top = 0;
                     app.rebuild_vis(timeutil::now());
-                    app.set_smsg("showing all tasks");
+                    app.set_smsg(settings::text(app.language).msg_showing_all);
                 }
             }
 
@@ -1106,11 +1254,20 @@ fn main() {
                     app.sel = 0;
                     app.list_top = 0;
                     app.rebuild_vis(timeutil::now());
-                    app.set_smsg(&format!("filter: #{}", app.filter_tag));
+                    app.set_smsg(&format!(
+                        "{}{}",
+                        settings::text(app.language).msg_filter_prefix,
+                        app.filter_tag
+                    ));
                 }
             }
 
-            KEY_RESIZE => {} // размеры перечитываются в начале цикла
+            code if code == ',' as i32 => {
+                settings::popup_settings(&mut app);
+                flush_input();
+            }
+
+            // KEY_RESIZE игнорируем: размеры перечитываются в начале цикла
             _ => {}
         }
     }

@@ -2,10 +2,11 @@
 
 #![warn(clippy::all, clippy::pedantic)]
 
-use crate::constants::{C_BORDER, C_HDR, C_PEND, C_SEL, C_TOPBAR};
-use crate::state::App;
-use crate::storage;
-use crate::theme;
+use crate::{
+    constants::{C_BORDER, C_HDR, C_PEND, C_SEL, C_TOPBAR},
+    state::App,
+    storage, theme,
+};
 use ncurses::{
     A_BOLD, A_DIM, COLOR_PAIR, CURSOR_VISIBILITY, ERR, KEY_DOWN, KEY_ENTER, KEY_LEFT, KEY_MOUSE,
     KEY_RIGHT, KEY_UP, MEVENT, OK, WINDOW, box_, clearok, curs_set, delwin, getmaxx, getmaxy,
@@ -299,7 +300,7 @@ const ENGLISH: UiText = UiText {
     title_note_view: "NOTE",
     title_desc_view: "DESCRIPTION",
     editor_help: " Enter:new line  Ctrl-G:save  Esc:cancel ",
-    viewer_help: " line {}-{} of {}   j/k,PgUp/Dn  Esc close ",
+    viewer_help: " line {0}-{1} of {2}   j/k,PgUp/Dn  Esc close ",
     popup_help: " Enter:confirm   Esc:cancel ",
     sched_err_empty: "! enter a time (Esc cancels)",
     sched_err_parse: "! can't parse that time",
@@ -421,7 +422,7 @@ const RUSSIAN: UiText = UiText {
     title_note_view: "ЗАМЕТКА",
     title_desc_view: "ОПИСАНИЕ",
     editor_help: " Enter:новая строка  Ctrl-G:сохранить  Esc:отмена ",
-    viewer_help: " строка {}-{} из {}   j/k,PgUp/Dn  Esc закрыть ",
+    viewer_help: " строка {0}-{1} из {2}   j/k,PgUp/Dn  Esc закрыть ",
     popup_help: " Enter:подтвердить   Esc:отмена ",
     sched_err_empty: "! введите время (Esc отменяет)",
     sched_err_parse: "! не удалось разобрать время",

@@ -10,16 +10,18 @@ use ncurses::{
 };
 use std::ptr::null_mut;
 
-use crate::bongo;
-use crate::constants::{
-    C_BONGO, C_BORDER, C_DONE, C_GREEN, C_HDR, C_PEND, C_PIN, C_SBAR, C_SEARCH, C_SEL, C_TAG1,
-    C_TOPBAR, LIST_Y0, MIN_COLS_COMPACT, MIN_COLS_FULL, MIN_ROWS,
+use crate::{
+    bongo,
+    constants::{
+        C_BONGO, C_BORDER, C_DONE, C_GREEN, C_HDR, C_PEND, C_PIN, C_SBAR, C_SEARCH, C_SEL, C_TAG1,
+        C_TOPBAR, LIST_Y0, MIN_COLS_COMPACT, MIN_COLS_FULL, MIN_ROWS,
+    },
+    model::View,
+    settings,
+    state::App,
+    textutil::{draw_wrapped, trunc_to_width},
+    theme, timeutil,
 };
-use crate::model::View;
-use crate::state::App;
-use crate::textutil::{draw_wrapped, trunc_to_width};
-use crate::theme;
-use crate::timeutil;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Layout {
@@ -114,17 +116,14 @@ pub fn alloc_windows(
 
 // ------ Отрисовка: оверлей «too small» ------
 
-pub fn draw_toosmall(rows: i32, cols: i32) {
+pub fn draw_toosmall(rows: i32, cols: i32, language: settings::Language) {
     erase();
     attron(COLOR_PAIR(C_TOPBAR) | A_BOLD);
     for row in 0..rows {
         mvhline(row, 0, ' ' as chtype, cols);
     }
-    let message_lines = [
-        "=^..^=",
-        "terminal too small~",
-        "please resize and bring me some coffe nya!",
-    ];
+    let strings = settings::text(language);
+    let message_lines = ["=^..^=", strings.too_small_1, strings.too_small_2];
     let line_count = message_lines.len() as i32;
     let mut start_y = rows / 2 - line_count / 2;
     if start_y < 0 {
@@ -159,7 +158,8 @@ pub fn draw_top(app: &mut App, window: WINDOW, columns: i32) {
     wattroff(window, COLOR_PAIR(C_TOPBAR) | A_BOLD);
 
     // Три ярлыка вкладок — порядок совпадает с циклом по Tab.
-    let tab_names = ["TASKS", "SCHED", "NOTES"];
+    let strings = settings::text(app.language);
+    let tab_names = [strings.tab_tasks, strings.tab_sched, strings.tab_notes];
     let tab_counts = [app.total_vis, app.sched_c, app.notes.len()];
     let mut current_x = 2 + 16 + 1;
     for tab_index in 0..3 {
@@ -216,10 +216,11 @@ pub fn draw_sbar(app: &App, window: WINDOW, columns: i32) {
     werase(window);
     wattron(window, COLOR_PAIR(C_SBAR) | A_BOLD);
     let _ = mvwaddstr(window, 0, 0, &" ".repeat(columns.max(0) as usize));
+    let strings = settings::text(app.language);
     let help_text: &str = match app.view {
         View::Sched => {
             if columns > 100 {
-                " n:new  e:edit  m:desc  v:view  S:resched  u:release  d:del  D:del-all  /:search  Tab:next  q:quit"
+                strings.help_sched
             } else if columns > 50 {
                 " n  e  m  v  S  u  d  D  /  Tab  q"
             } else {
@@ -228,7 +229,7 @@ pub fn draw_sbar(app: &App, window: WINDOW, columns: i32) {
         }
         View::Notes => {
             if columns > 96 {
-                " n:new note  e/m:edit  Enter:open  J/K:move  d:del  D:del-all  /:search  Tab:tasks  q:quit"
+                strings.help_notes
             } else if columns > 60 {
                 " n:new  e:edit  v:view  d:del  /:search  Tab:tasks  q:quit"
             } else {
@@ -237,7 +238,7 @@ pub fn draw_sbar(app: &App, window: WINDOW, columns: i32) {
         }
         View::Tasks => {
             if columns > 124 {
-                " n:new  e:edit  m:desc  v:view  Spc:done  J/K:move  p:pin  t:tag  S:sched  d:del  D:del-all  /:search  Tab:sched  q:quit"
+                strings.help_tasks
             } else if columns > 100 {
                 " n:new  e:edit  m:desc  Spc:done  J/K:move  S:sched  d:del  /:search  Tab:sched  q:quit"
             } else if columns > 50 {
@@ -299,11 +300,12 @@ pub fn draw_celebrate(app: &App, rows: i32, cols: i32) {
     for clear_row in 1..rows - 1 {
         mvhline(clear_row, 0, ' ' as chtype, cols);
     }
+    let strings = settings::text(app.language);
     let celebration_lines = [
         "  =^..^=  =^..^=  =^..^=  ",
         "                           ",
-        "   *  ALL TASKS DONE!!  *  ",
-        "    purrfect!! nya nya~    ",
+        strings.celebrate_1,
+        strings.celebrate_2,
         "                           ",
         "  =^..^=  =^..^=  =^..^=  ",
     ];
@@ -340,6 +342,7 @@ pub fn draw_left(app: &App, window: WINDOW, height: i32, left_width: i32, list_t
     if window.is_null() {
         return;
     }
+    let strings = settings::text(app.language);
     let is_notes_view = app.view == View::Notes;
     let is_sched_view = app.view == View::Sched;
     let items_count = if is_notes_view {
@@ -367,18 +370,20 @@ pub fn draw_left(app: &App, window: WINDOW, height: i32, left_width: i32, list_t
         0,
         2,
         if is_sched_view {
-            "[ SCHEDULED ]"
+            strings.hdr_scheduled
         } else if is_notes_view {
-            "[ NOTES ]"
+            strings.hdr_notes
         } else {
-            "[ TODO ]"
+            strings.hdr_todo
         },
     );
     wattroff(window, COLOR_PAIR(C_HDR) | A_BOLD);
 
     if is_sched_view {
         // Ярлык " N waiting ".
-        let sched_label = format!(" {} waiting ", app.sched_c);
+        let sched_label = strings
+            .label_waiting
+            .replace("{}", &app.sched_c.to_string());
         let sched_label_length = sched_label.len() as i32;
         if left_width > sched_label_length + 12 {
             wattron(window, COLOR_PAIR(C_PIN) | A_BOLD);
@@ -387,12 +392,14 @@ pub fn draw_left(app: &App, window: WINDOW, height: i32, left_width: i32, list_t
         }
         if left_width > 20 {
             wattron(window, A_DIM);
-            let _ = mvwaddstr(window, 2, 2, "  due          task");
+            let _ = mvwaddstr(window, 2, 2, strings.col_due);
             wattroff(window, A_DIM);
         }
     } else if is_notes_view {
         // Ярлык " N notes ".
-        let notes_label = format!(" {} notes ", app.notes.len());
+        let notes_label = strings
+            .label_notes
+            .replace("{}", &app.notes.len().to_string());
         let notes_label_length = notes_label.len() as i32;
         if left_width > notes_label_length + 12 {
             wattron(window, COLOR_PAIR(C_PIN) | A_BOLD);
@@ -401,7 +408,7 @@ pub fn draw_left(app: &App, window: WINDOW, height: i32, left_width: i32, list_t
         }
     } else {
         // Ярлык " N left" — только если помещается.
-        let left_label = format!(" {} left ", app.pend);
+        let left_label = strings.label_left.replace("{}", &app.pend.to_string());
         let left_label_length = left_label.len() as i32;
         if left_width > left_label_length + 12 {
             wattron(window, COLOR_PAIR(C_PIN) | A_BOLD);
@@ -416,13 +423,13 @@ pub fn draw_left(app: &App, window: WINDOW, height: i32, left_width: i32, list_t
         // Заголовок колонок — только при достаточной ширине.
         if left_width > 20 {
             wattron(window, A_DIM);
-            let _ = mvwaddstr(window, 2, 2, "  [/] #tag        task");
+            let _ = mvwaddstr(window, 2, 2, strings.col_tag);
             wattroff(window, A_DIM);
         }
     }
     if is_notes_view && left_width > 20 {
         wattron(window, A_DIM);
-        let _ = mvwaddstr(window, 2, 2, "  notes                       ");
+        let _ = mvwaddstr(window, 2, 2, strings.col_notes);
         wattroff(window, A_DIM);
     }
     wattron(window, COLOR_PAIR(C_BORDER) | A_DIM);
@@ -436,29 +443,20 @@ pub fn draw_left(app: &App, window: WINDOW, height: i32, left_width: i32, list_t
         let empty_y = height / 2;
         let (empty_line1, empty_line2) = if is_sched_view {
             if app.search.is_empty() {
-                (
-                    "  nothing scheduled! press n :3",
-                    "  press S on a task to schedule it~",
-                )
+                (strings.empty_sched_1, strings.empty_sched_2)
             } else {
-                (
-                    "  nothing scheduled~ try again?",
-                    "  press Esc to clear /     ",
-                )
+                (strings.empty_sched_search_1, strings.empty_sched_search_2)
             }
         } else if is_notes_view {
             if app.search.is_empty() {
-                ("  no notes yet! press n :3", "  jot something down nya~  ")
+                (strings.empty_notes_1, strings.empty_notes_2)
             } else {
-                (
-                    "  no notes match~ try again?",
-                    "  press Esc to clear /      ",
-                )
+                (strings.empty_notes_search_1, strings.empty_notes_search_2)
             }
         } else if !app.search.is_empty() {
-            ("  no matches~ try again?", "  press Esc to clear /   ")
+            (strings.empty_tasks_search_1, strings.empty_tasks_search_2)
         } else {
-            ("  nothing yet! press n :3", "  meowdo is waiting nya~ ")
+            (strings.empty_tasks_1, strings.empty_tasks_2)
         };
         let _ = mvwaddstr(window, empty_y, 3, empty_line1);
         let _ = mvwaddstr(window, empty_y + 1, 3, empty_line2);
@@ -663,6 +661,7 @@ pub fn draw_right(app: &App, window: WINDOW, height: i32, right_width: i32) {
     if window.is_null() {
         return;
     }
+    let strings = settings::text(app.language);
     werase(window);
     wattron(window, COLOR_PAIR(C_BORDER) | A_DIM);
     box_(window, 0, 0);
@@ -700,21 +699,41 @@ pub fn draw_right(app: &App, window: WINDOW, height: i32, right_width: i32) {
     }
 
     wattron(window, COLOR_PAIR(C_HDR) | A_BOLD);
-    let _ = mvwaddstr(window, 0, 2, "[ MEOWDO ]");
+    let _ = mvwaddstr(window, 0, 2, strings.hdr_meowdo);
     wattroff(window, COLOR_PAIR(C_HDR) | A_BOLD);
 
     // Статистика.
     wattron(window, COLOR_PAIR(C_PEND) | A_BOLD);
-    let _ = mvwaddstr(window, 2, 2, &format!(" * pending : {}", app.pend));
+    let _ = mvwaddstr(
+        window,
+        2,
+        2,
+        &format!(" * {:<8}: {}", strings.stat_pending, app.pend),
+    );
     wattroff(window, COLOR_PAIR(C_PEND) | A_BOLD);
     wattron(window, COLOR_PAIR(C_GREEN) | A_BOLD);
-    let _ = mvwaddstr(window, 3, 2, &format!(" x done    : {}", app.done_c));
+    let _ = mvwaddstr(
+        window,
+        3,
+        2,
+        &format!(" x {:<8}: {}", strings.stat_done, app.done_c),
+    );
     wattroff(window, COLOR_PAIR(C_GREEN) | A_BOLD);
     wattron(window, COLOR_PAIR(C_PIN) | A_BOLD);
-    let _ = mvwaddstr(window, 4, 2, &format!(" ^ pinned  : {}", app.pin_c));
+    let _ = mvwaddstr(
+        window,
+        4,
+        2,
+        &format!(" ^ {:<8}: {}", strings.stat_pinned, app.pin_c),
+    );
     wattroff(window, COLOR_PAIR(C_PIN) | A_BOLD);
     wattron(window, A_DIM);
-    let _ = mvwaddstr(window, 5, 2, &format!(" # total   : {}", app.total_vis));
+    let _ = mvwaddstr(
+        window,
+        5,
+        2,
+        &format!(" # {:<8}: {}", strings.stat_total, app.total_vis),
+    );
     wattroff(window, A_DIM);
 
     // Мини-прогресс.
@@ -751,7 +770,7 @@ pub fn draw_right(app: &App, window: WINDOW, height: i32, right_width: i32) {
         wattroff(window, COLOR_PAIR(C_BORDER) | A_DIM);
         tag_y += 1;
         wattron(window, COLOR_PAIR(C_HDR) | A_BOLD);
-        let _ = mvwaddstr(window, tag_y, 2, "[ TAGS  (1-6) ]");
+        let _ = mvwaddstr(window, tag_y, 2, strings.hdr_tags);
         wattroff(window, COLOR_PAIR(C_HDR) | A_BOLD);
         tag_y += 1;
         let mut tag_index = 0;
@@ -805,7 +824,7 @@ pub fn draw_right(app: &App, window: WINDOW, height: i32, right_width: i32) {
             wattroff(window, COLOR_PAIR(C_BORDER) | A_DIM);
             tag_y += 1;
             wattron(window, COLOR_PAIR(C_HDR) | A_BOLD);
-            let _ = mvwaddstr(window, tag_y, 2, "[ SCHEDULED ]");
+            let _ = mvwaddstr(window, tag_y, 2, strings.hdr_scheduled);
             wattroff(window, COLOR_PAIR(C_HDR) | A_BOLD);
             tag_y += 1;
 
@@ -818,7 +837,7 @@ pub fn draw_right(app: &App, window: WINDOW, height: i32, right_width: i32) {
             // Предпросмотр описания.
             if !todo.desc.is_empty() && tag_y < height - 3 {
                 wattron(window, COLOR_PAIR(C_HDR) | A_BOLD);
-                let _ = mvwaddstr(window, tag_y, 2, "[ DESC ]");
+                let _ = mvwaddstr(window, tag_y, 2, strings.hdr_desc);
                 wattroff(window, COLOR_PAIR(C_HDR) | A_BOLD);
                 tag_y += 1;
                 wattron(window, COLOR_PAIR(C_PEND) | A_DIM);
@@ -828,7 +847,7 @@ pub fn draw_right(app: &App, window: WINDOW, height: i32, right_width: i32) {
                 wattroff(window, COLOR_PAIR(C_PEND) | A_DIM);
                 if desc_truncated && tag_y < height - 2 {
                     wattron(window, A_DIM);
-                    let _ = mvwaddstr(window, tag_y, 3, "… v: view full");
+                    let _ = mvwaddstr(window, tag_y, 3, strings.view_full);
                     wattroff(window, A_DIM);
                     tag_y += 1;
                 } else if !desc_truncated && tag_y < height - 2 {
@@ -859,7 +878,7 @@ pub fn draw_right(app: &App, window: WINDOW, height: i32, right_width: i32) {
             }
             if tag_y < height - 2 {
                 wattron(window, A_DIM);
-                pane_line(window, tag_y, window_width, "u: release now");
+                pane_line(window, tag_y, window_width, strings.release_now);
                 wattroff(window, A_DIM);
             }
         }
@@ -872,7 +891,7 @@ pub fn draw_right(app: &App, window: WINDOW, height: i32, right_width: i32) {
             wattroff(window, COLOR_PAIR(C_BORDER) | A_DIM);
             tag_y += 1;
             wattron(window, COLOR_PAIR(C_HDR) | A_BOLD);
-            let _ = mvwaddstr(window, tag_y, 2, "[ NOTE ]");
+            let _ = mvwaddstr(window, tag_y, 2, strings.hdr_note);
             wattroff(window, COLOR_PAIR(C_HDR) | A_BOLD);
             tag_y += 1;
 
@@ -883,7 +902,7 @@ pub fn draw_right(app: &App, window: WINDOW, height: i32, right_width: i32) {
             wattroff(window, COLOR_PAIR(C_PEND) | A_BOLD);
             if is_truncated && tag_y < height - 2 {
                 wattron(window, A_DIM);
-                pane_line(window, tag_y, window_width, "… v: view full");
+                pane_line(window, tag_y, window_width, strings.view_full);
                 tag_y += 1;
                 wattroff(window, A_DIM);
             }
@@ -906,7 +925,7 @@ pub fn draw_right(app: &App, window: WINDOW, height: i32, right_width: i32) {
         wattroff(window, COLOR_PAIR(C_BORDER) | A_DIM);
         tag_y += 1;
         wattron(window, COLOR_PAIR(C_HDR) | A_BOLD);
-        let _ = mvwaddstr(window, tag_y, 2, "[ SELECTED ]");
+        let _ = mvwaddstr(window, tag_y, 2, strings.hdr_selected);
         wattroff(window, COLOR_PAIR(C_HDR) | A_BOLD);
         tag_y += 1;
 
@@ -924,7 +943,7 @@ pub fn draw_right(app: &App, window: WINDOW, height: i32, right_width: i32) {
             wattroff(window, COLOR_PAIR(C_BORDER) | A_DIM);
             tag_y += 1;
             wattron(window, COLOR_PAIR(C_HDR) | A_BOLD);
-            let _ = mvwaddstr(window, tag_y, 2, "[ DESC ]");
+            let _ = mvwaddstr(window, tag_y, 2, strings.hdr_desc);
             wattroff(window, COLOR_PAIR(C_HDR) | A_BOLD);
             tag_y += 1;
             wattron(window, COLOR_PAIR(C_PEND) | A_DIM);
@@ -934,7 +953,7 @@ pub fn draw_right(app: &App, window: WINDOW, height: i32, right_width: i32) {
             wattroff(window, COLOR_PAIR(C_PEND) | A_DIM);
             if desc_truncated && tag_y < height - 2 {
                 wattron(window, A_DIM);
-                let _ = mvwaddstr(window, tag_y, 3, "… v: view full");
+                let _ = mvwaddstr(window, tag_y, 3, strings.view_full);
                 wattroff(window, A_DIM);
                 tag_y += 1;
             } else if !desc_truncated && tag_y < height - 2 {
@@ -944,7 +963,7 @@ pub fn draw_right(app: &App, window: WINDOW, height: i32, right_width: i32) {
 
         if todo.pinned && tag_y < height - 3 {
             wattron(window, COLOR_PAIR(C_PIN) | A_DIM);
-            pane_line(window, tag_y, window_width, "* pinned");
+            pane_line(window, tag_y, window_width, strings.pinned_mark);
             tag_y += 1;
             wattroff(window, COLOR_PAIR(C_PIN) | A_DIM);
         }

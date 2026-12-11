@@ -2,8 +2,10 @@
 
 #![warn(clippy::all, clippy::pedantic)]
 
-use crate::constants::BC_H;
-use crate::settings::{self, Language};
+use crate::{
+    constants::BC_H,
+    settings::{self, Language},
+};
 use std::env::var;
 
 pub const BONGO_UTF8: [&str; BC_H] = [

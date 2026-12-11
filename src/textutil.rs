@@ -29,7 +29,9 @@ pub fn decode_char_at(bytes: &[u8], offset: usize) -> Option<(char, usize)> {
     };
     let sequence = bytes.get(offset..offset + sequence_length)?;
     let text = from_utf8(sequence).ok()?;
-    text.chars().next().map(|character| (character, sequence_length))
+    text.chars()
+        .next()
+        .map(|character| (character, sequence_length))
 }
 
 // Безопасно обрезает текст по ширине отображения; возвращает (строка, занятые колонки).
@@ -169,7 +171,12 @@ pub fn draw_wrapped(
             continue;
         }
         characters.next();
-        let _ = mvwaddstr(window, row, start_column + column_used, &character.to_string());
+        let _ = mvwaddstr(
+            window,
+            row,
+            start_column + column_used,
+            &character.to_string(),
+        );
         column_used += character_width;
     }
     pad(row, column_used);

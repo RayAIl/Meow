@@ -2,6 +2,7 @@
 
 #![warn(clippy::all, clippy::pedantic)]
 
+use crate::settings::{self, Language};
 use chrono::{Local, NaiveDate, NaiveTime, TimeZone, Utc};
 
 #[must_use]
@@ -55,8 +56,10 @@ pub fn fmt_ymd(timestamp: i64) -> String {
 
 // Подсказка попапа расписания с текущими датой+временем.
 #[must_use]
-pub fn sched_hint(now: i64) -> String {
-    format!("now {} | e.g. +2h | 09:00 | tomorrow 09:00", fmt_ymd(now))
+pub fn sched_hint(now: i64, language: Language) -> String {
+    settings::text(language)
+        .hint_schedule
+        .replace("{}", &fmt_ymd(now))
 }
 
 // Строгий префикс "YYYY-MM-DD" (10 байт), отвергает несуществующие даты.
@@ -129,10 +132,16 @@ pub fn parse_time_input(input: &str, now: i64) -> Option<i64> {
     let mut have_date = false;
     let mut remaining = input;
 
-    if remaining.get(..5).is_some_and(|prefix| prefix.eq_ignore_ascii_case("today")) {
+    if remaining
+        .get(..5)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("today"))
+    {
         remaining = &remaining[5..];
         have_date = true;
-    } else if remaining.get(..8).is_some_and(|prefix| prefix.eq_ignore_ascii_case("tomorrow")) {
+    } else if remaining
+        .get(..8)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("tomorrow"))
+    {
         remaining = &remaining[8..];
         base_date = base_date.succ_opt()?;
         have_date = true;

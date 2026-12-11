@@ -4,9 +4,12 @@
 
 #![warn(clippy::all, clippy::pedantic)]
 
-use crate::constants::{C_BORDER, C_PEND, C_PIN, C_TOPBAR};
-use crate::textutil::{char_width, decode_char_at, popup_needed_rows};
-use crate::timeutil;
+use crate::{
+    constants::{C_BORDER, C_PEND, C_PIN, C_TOPBAR},
+    settings::{self, Language},
+    textutil::{char_width, decode_char_at, popup_needed_rows},
+    timeutil,
+};
 use ncurses::{
     A_BOLD, A_DIM, COLOR_PAIR, CURSOR_VISIBILITY, ERR, KEY_BACKSPACE, KEY_BEG, KEY_DC, KEY_DOWN,
     KEY_END, KEY_F, KEY_HOME, KEY_LEFT, KEY_MOUSE, KEY_NPAGE, KEY_PPAGE, KEY_RIGHT, KEY_UP, MEVENT,
@@ -62,7 +65,11 @@ fn move_cursor_vertical(bytes: &[u8], cursor_byte: usize, field_width: i32, upwa
         .position(|&(byte_offset, _, _)| byte_offset == cursor_byte)
         .unwrap_or(positions.len() - 1);
     let (_, current_row, current_column) = positions[current_index];
-    let target_row = if upward { current_row - 1 } else { current_row + 1 };
+    let target_row = if upward {
+        current_row - 1
+    } else {
+        current_row + 1
+    };
     if target_row < 0 {
         return 0;
     }
@@ -80,7 +87,11 @@ fn move_cursor_vertical(bytes: &[u8], cursor_byte: usize, field_width: i32, upwa
     match target_index {
         Some(index) => positions[index].0,
         None => {
-            if upward { 0 } else { bytes.len() }
+            if upward {
+                0
+            } else {
+                bytes.len()
+            }
         }
     }
 }
@@ -96,7 +107,12 @@ fn popup_draw_field(
 ) -> (i32, i32) {
     // Чистим только допустимые строки поля — не трогаем подсказку и рамку.
     for row_index in start_row..=max_row {
-        let _ = mvwaddstr(window, row_index, 3, &" ".repeat((field_width + 2).max(0) as usize));
+        let _ = mvwaddstr(
+            window,
+            row_index,
+            3,
+            &" ".repeat((field_width + 2).max(0) as usize),
+        );
     }
 
     wattron(window, COLOR_PAIR(C_PEND) | A_BOLD);
@@ -172,10 +188,15 @@ pub fn popup_impl(
     initial: &str,
     maxlen: usize,
     mut validator: Option<&mut dyn FnMut(&str) -> Result<(), String>>,
+    language: Language,
 ) -> Option<String> {
     let screen_rows = getmaxy(stdscr());
     let screen_cols = getmaxx(stdscr());
-    let popup_width = if screen_cols < 74 { screen_cols - 4 } else { 74 };
+    let popup_width = if screen_cols < 74 {
+        screen_cols - 4
+    } else {
+        74
+    };
     if popup_width < 20 || screen_rows < 9 {
         return None;
     }
@@ -230,12 +251,15 @@ pub fn popup_impl(
         wattroff(window, COLOR_PAIR(C_TOPBAR) | A_BOLD);
         if !hint.is_empty() {
             wattron(window, A_DIM);
-            let hint_text: String = hint.chars().take((popup_width - 6).max(0) as usize).collect();
+            let hint_text: String = hint
+                .chars()
+                .take((popup_width - 6).max(0) as usize)
+                .collect();
             let _ = mvwaddstr(window, 2, 3, &hint_text);
             wattroff(window, A_DIM);
         }
         wattron(window, A_DIM);
-        let _ = mvwaddstr(window, height - 2, 3, " Enter:confirm   Esc:cancel ");
+        let _ = mvwaddstr(window, height - 2, 3, settings::text(language).popup_help);
         wattroff(window, A_DIM);
         let (drawn_row, drawn_column) =
             popup_draw_field(window, 4, height - 3, field_width, bytes, cursor_byte);
@@ -253,7 +277,15 @@ pub fn popup_impl(
         }
     };
 
-    redraw(popup_window, popup_height, &buffer, cursor_byte, &error_message, &mut cursor_row, &mut cursor_column);
+    redraw(
+        popup_window,
+        popup_height,
+        &buffer,
+        cursor_byte,
+        &error_message,
+        &mut cursor_row,
+        &mut cursor_column,
+    );
     wmove(popup_window, cursor_row, cursor_column);
     wrefresh(popup_window);
 
@@ -307,7 +339,15 @@ pub fn popup_impl(
             }
             if key_code == 27 {
                 // Неизвестная последовательность: игнорируем, попап остаётся открытым.
-                redraw(popup_window, popup_height, &buffer, cursor_byte, &error_message, &mut cursor_row, &mut cursor_column);
+                redraw(
+                    popup_window,
+                    popup_height,
+                    &buffer,
+                    cursor_byte,
+                    &error_message,
+                    &mut cursor_row,
+                    &mut cursor_column,
+                );
                 wmove(popup_window, cursor_row, cursor_column);
                 wrefresh(popup_window);
                 continue;
@@ -324,7 +364,15 @@ pub fn popup_impl(
                 let input = String::from_utf8_lossy(&buffer).into_owned();
                 if let Err(error) = validate(&input) {
                     error_message = error;
-                    redraw(popup_window, popup_height, &buffer, cursor_byte, &error_message, &mut cursor_row, &mut cursor_column);
+                    redraw(
+                        popup_window,
+                        popup_height,
+                        &buffer,
+                        cursor_byte,
+                        &error_message,
+                        &mut cursor_row,
+                        &mut cursor_column,
+                    );
                     wmove(popup_window, cursor_row, cursor_column);
                     wrefresh(popup_window);
                     continue;
@@ -349,7 +397,8 @@ pub fn popup_impl(
         } else if key_code == KEY_END {
             cursor_byte = buffer.len();
         } else if key_code == KEY_UP || key_code == KEY_DOWN {
-            cursor_byte = move_cursor_vertical(&buffer, cursor_byte, field_width, key_code == KEY_UP);
+            cursor_byte =
+                move_cursor_vertical(&buffer, cursor_byte, field_width, key_code == KEY_UP);
         } else if key_code == KEY_PPAGE {
             cursor_byte = 0;
         } else if key_code == KEY_NPAGE {
@@ -404,7 +453,15 @@ pub fn popup_impl(
             keypad(popup_window, true);
         }
 
-        redraw(popup_window, popup_height, &buffer, cursor_byte, &error_message, &mut cursor_row, &mut cursor_column);
+        redraw(
+            popup_window,
+            popup_height,
+            &buffer,
+            cursor_byte,
+            &error_message,
+            &mut cursor_row,
+            &mut cursor_column,
+        );
         wmove(popup_window, cursor_row, cursor_column);
         wrefresh(popup_window);
     }
@@ -423,18 +480,25 @@ pub fn popup_impl(
     }
 }
 
-pub fn popup(title: &str, hint: &str, initial: &str, maxlen: usize) -> Option<String> {
-    popup_impl(title, hint, initial, maxlen, None)
+pub fn popup(
+    title: &str,
+    hint: &str,
+    initial: &str,
+    maxlen: usize,
+    language: Language,
+) -> Option<String> {
+    popup_impl(title, hint, initial, maxlen, None, language)
 }
 
 // Валидатор попапов времени расписания: разбирает и проверяет диапазон ввода.
-pub fn validate_sched_time(input: &str, now: i64) -> Result<i64, String> {
+pub fn validate_sched_time(input: &str, now: i64, language: Language) -> Result<i64, String> {
+    let strings = settings::text(language);
     if input.is_empty() {
-        return Err("! enter a time (Esc cancels)".to_string());
+        return Err(strings.sched_err_empty.to_string());
     }
     match timeutil::parse_time_input(input, now) {
-        None => Err("! can't parse that time".to_string()),
-        Some(when) if when <= now => Err("! that time already passed".to_string()),
+        None => Err(strings.sched_err_parse.to_string()),
+        Some(when) if when <= now => Err(strings.sched_err_past.to_string()),
         Some(when) => Ok(when),
     }
 }

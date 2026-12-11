@@ -2,13 +2,14 @@
 
 #![warn(clippy::all, clippy::pedantic)]
 
-use crate::constants::{MAX_DESC, MAX_LINE, MAX_NOTE, MAX_NOTES, MAX_TAG, MAX_TODOS};
-use crate::model::{Note, Todo};
-use crate::settings::Language;
-use crate::state::App;
-use crate::textutil::clamp_bytes;
-use crate::theme;
-use crate::timeutil;
+use crate::{
+    constants::{MAX_DESC, MAX_LINE, MAX_NOTE, MAX_NOTES, MAX_TAG, MAX_TODOS},
+    model::{Note, Todo},
+    settings::Language,
+    state::App,
+    textutil::clamp_bytes,
+    theme, timeutil,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     env::var,
@@ -19,7 +20,11 @@ use std::{
 
 fn dir_writable(directory: &Path) -> bool {
     let probe_path = directory.join(".meow_write_probe");
-    match fs::OpenOptions::new().create(true).write(true).open(&probe_path) {
+    match fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .open(&probe_path)
+    {
         Ok(_) => {
             let _ = fs::remove_file(&probe_path);
             true
@@ -41,7 +46,10 @@ pub fn build_paths() -> (PathBuf, PathBuf) {
     };
     let _ = fs::create_dir_all(&base_directory);
     if dir_writable(&base_directory) {
-        (base_directory.join("meow.json"), base_directory.join("todos.txt"))
+        (
+            base_directory.join("meow.json"),
+            base_directory.join("todos.txt"),
+        )
     } else {
         (PathBuf::from("meow.json"), PathBuf::from("todos.txt"))
     }
@@ -158,10 +166,18 @@ pub fn import_legacy(app: &mut App) -> bool {
         }
         let pinned = line[0] == b'P';
         let done = line[2] == b'x';
-        let Some(tag_end) = line[4..].iter().position(|&byte| byte == b'|').map(|offset| offset + 4) else {
+        let Some(tag_end) = line[4..]
+            .iter()
+            .position(|&byte| byte == b'|')
+            .map(|offset| offset + 4)
+        else {
             continue;
         };
-        let mut todo = Todo { pinned, done, ..Default::default() };
+        let mut todo = Todo {
+            pinned,
+            done,
+            ..Default::default()
+        };
         todo.tag = String::from_utf8_lossy(&line[4..tag_end]).into_owned();
         clamp_bytes(&mut todo.tag, MAX_TAG);
         let text_start = tag_end + 1;
