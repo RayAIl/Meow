@@ -1,6 +1,4 @@
-// Модель данных. Имена полей JSON совпадают с meowdo.c:
-// {"version":1,"theme","tasks":[{"pinned","done","tag","text","desc",
-//   "created","done_at","sched_at"}],"notes":[{"text","created"}]}
+// Модель данных.
 
 #![warn(clippy::all, clippy::pedantic)]
 
@@ -91,8 +89,10 @@ impl View {
     }
 }
 
-// Класс сортировки: 0 = закреплённые+активные, 1 = закреплённые+готовые,
-// 2 = активные, 3 = готовые.
+/*
+Класс сортировки: 0 = закреплённые+активные, 1 = закреплённые+готовые,
+2 = активные, 3 = готовые.
+*/
 #[must_use]
 pub fn todo_class(todo: &Todo) -> u8 {
     (if todo.pinned { 0 } else { 2 }) + u8::from(todo.done)

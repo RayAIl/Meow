@@ -1,4 +1,4 @@
-// Арт bongo-кота (braille + ASCII-запасной вариант), строки настроения, определение UTF-8.
+// Арт (braille + ASCII-запасной вариант), строки настроения, определение UTF-8.
 
 #![warn(clippy::all, clippy::pedantic)]
 

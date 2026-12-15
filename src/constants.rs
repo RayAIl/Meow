@@ -1,4 +1,4 @@
-// Лимиты, пороги раскладки и идентификаторы цветовых пар.
+// Раскладки и идентификаторы цветовых пар.
 
 pub const MAX_TODOS: usize = 1024;
 pub const MAX_LINE: usize = 256;
@@ -10,14 +10,14 @@ pub const MAX_DESC: usize = 4096;
 pub const MAX_NOTE: usize = 4096;
 pub const MAX_NOTES: usize = 512;
 
-// Лимиты многострочного редактора (символов в строке x строк).
+// Многострочный редактор (символов в строке, x строк).
 pub const ML_LINES: usize = 8;
 pub const ML_COLS: usize = 64;
 
-// Пороги раскладки.
-pub const MIN_COLS_FULL: i32 = 80; // уже — прячем правую панель
-pub const MIN_COLS_COMPACT: i32 = 20; // уже — оверлей «too small»
-pub const MIN_ROWS: i32 = 8; // меньше — оверлей «too small»
+// Раскладки.
+pub const MIN_COLS_FULL: i32 = 80; // прячем правую панель
+pub const MIN_COLS_COMPACT: i32 = 20; // оверлей «too small»
+pub const MIN_ROWS: i32 = 8; // оверлей «too small»
 
 // Цветовые пары.
 pub const C_BORDER: i16 = 1;

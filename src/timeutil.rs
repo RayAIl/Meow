@@ -14,8 +14,9 @@ fn local_dt(timestamp: i64) -> Option<chrono::DateTime<Local>> {
     Local.timestamp_opt(timestamp, 0).earliest()
 }
 
-// "25 Nov 09:00"; "-" для 0, "?" при ошибке.
-// Примечание: %b/%a у chrono всегда английские (C strftime использовал локаль).
+/*
+"25 Nov 09:00"; "-" для 0, "?" при ошибке.
+*/
 #[must_use]
 pub fn fmt_ts(timestamp: i64) -> String {
     if timestamp == 0 {
@@ -45,7 +46,7 @@ pub fn fmt_in(target_time: i64, now: i64) -> String {
     }
 }
 
-// Разбираемая дата+время "2026-11-25 09:00" (для попапов расписания).
+// Разбираемая дата+время "2026-11-25 09:00".
 #[must_use]
 pub fn fmt_ymd(timestamp: i64) -> String {
     match local_dt(timestamp) {
@@ -82,10 +83,12 @@ fn parse_ymd_prefix(input: &str) -> Option<NaiveDate> {
     NaiveDate::from_ymd_opt(year, month, day)
 }
 
-// Принимает: +30m +2h +3d +1w (комбинируются: "+1d 2h"),
-//           HH:MM (сегодня, или завтра если уже прошло),
-//           [today|tomorrow] HH:MM, YYYY-MM-DD [HH:MM].
-// Возвращает None на всё остальное.
+/*
+Принимает: +30m +2h +3d +1w (комбинируются: "+1d 2h"),
+HH:MM (сегодня, или завтра если уже прошло),
+[today|tomorrow] HH:MM, YYYY-MM-DD [HH:MM].
+Возвращает None на всё остальное.
+*/
 #[must_use]
 pub fn parse_time_input(input: &str, now: i64) -> Option<i64> {
     let input = input.trim_start_matches([' ', '\t']);

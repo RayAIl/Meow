@@ -4,6 +4,7 @@
 
 use crate::{
     constants::{C_BORDER, C_HDR, C_PEND, C_SEL, C_TOPBAR},
+    keybinds,
     state::App,
     storage, theme,
 };
@@ -119,6 +120,12 @@ pub struct UiText {
     pub settings_hint: &'static str,
     pub settings_lang_en: &'static str,
     pub settings_lang_ru: &'static str,
+    pub settings_keybindings: &'static str,
+    pub keys_title: &'static str,
+    pub keys_hint: &'static str,
+    pub keys_capture: &'static str,
+    pub keys_conflict: &'static str,
+    pub keys_reset: &'static str,
     pub msg_tasks_tab: &'static str,
     pub msg_sched_tab: &'static str,
     pub msg_notes_tab: &'static str,
@@ -241,6 +248,12 @@ const ENGLISH: UiText = UiText {
     settings_hint: " j/k:move  Enter/Space:change  Esc:close ",
     settings_lang_en: "English",
     settings_lang_ru: "Russian",
+    settings_keybindings: "Keybindings",
+    keys_title: "KEYBINDINGS",
+    keys_hint: " Enter:assign  r:reset  Esc:back ",
+    keys_capture: " press key (Esc=cancel) ",
+    keys_conflict: " in use: {action} — replace? y/N ",
+    keys_reset: "keybindings reset",
     msg_tasks_tab: "tasks tab",
     msg_sched_tab: "scheduled tab",
     msg_notes_tab: "notes tab",
@@ -363,6 +376,12 @@ const RUSSIAN: UiText = UiText {
     settings_hint: " j/k:выбор  Enter/Пробел:сменить  Esc:закрыть ",
     settings_lang_en: "Английский",
     settings_lang_ru: "Русский",
+    settings_keybindings: "Раскладка клавиш",
+    keys_title: "ГОРЯЧИЕ КЛАВИШИ",
+    keys_hint: " Enter:назначить  r:сброс  Esc:назад ",
+    keys_capture: " нажми клавишу (Esc=отмена) ",
+    keys_conflict: " занята: {action} — заменить? y/N ",
+    keys_reset: "раскладка сброшена",
     msg_tasks_tab: "вкладка задач",
     msg_sched_tab: "вкладка расписания",
     msg_notes_tab: "вкладка заметок",
@@ -437,7 +456,7 @@ pub fn text(language: Language) -> &'static UiText {
     }
 }
 
-// Панель настроек: меню из двух пунктов (язык и тема) с собственным циклом ввода.
+// Панель настроек, меню из трёх пунктов (язык, тема, раскладка клавиш) с собственным циклом ввода.
 pub fn popup_settings(app: &mut App) {
     let screen_rows = getmaxy(stdscr());
     let screen_cols = getmaxx(stdscr());
@@ -446,7 +465,7 @@ pub fn popup_settings(app: &mut App) {
     } else {
         56
     };
-    let popup_height = 9;
+    let popup_height = 11;
     if popup_width < 30 || screen_rows < popup_height + 2 {
         return;
     }
@@ -495,6 +514,14 @@ pub fn popup_settings(app: &mut App) {
             &app.theme_name,
             popup_width,
         );
+        draw_menu_row(
+            settings_window,
+            6,
+            selection == 2,
+            strings.settings_keybindings,
+            "",
+            popup_width,
+        );
 
         wattron(settings_window, A_DIM);
         let _ = mvwaddstr(settings_window, popup_height - 2, 2, strings.settings_hint);
@@ -510,7 +537,7 @@ pub fn popup_settings(app: &mut App) {
                 selection = selection.saturating_sub(1);
             }
             code if code == KEY_DOWN || code == 'j' as i32 => {
-                if selection + 1 < 2 {
+                if selection + 1 < 3 {
                     selection += 1;
                 }
             }
@@ -555,26 +582,30 @@ fn draw_menu_row(window: WINDOW, row: i32, selected: bool, label: &str, value: &
     wattroff(window, COLOR_PAIR(C_SEL) | COLOR_PAIR(C_HDR) | A_BOLD);
 }
 
-// Меняет выбранный пункт: 0 — язык, 1 — тема; сразу сохраняет и применяет тему.
+// Меняет выбранный пункт: 0 — язык, 1 — тема, 2 — раскладка клавиш; сохраняет результат.
 fn apply_setting(app: &mut App, selection: usize, direction: i32) {
-    if selection == 0 {
-        app.language = app.language.next();
-        app.set_smsg(&format!(
-            "{}{}",
-            text(app.language).msg_language_prefix,
-            language_name(app.language)
-        ));
-    } else {
-        let theme_count = theme::THEMES.len();
-        app.theme_idx =
-            (app.theme_idx as i32 + theme_count as i32 + direction) as usize % theme_count;
-        app.theme_name = theme::THEMES[app.theme_idx].name.to_string();
-        theme::apply_theme(app.theme_idx);
-        app.set_smsg(&format!(
-            "{}{}",
-            text(app.language).msg_theme_prefix,
-            app.theme_name
-        ));
+    match selection {
+        0 => {
+            app.language = app.language.next();
+            app.set_smsg(&format!(
+                "{}{}",
+                text(app.language).msg_language_prefix,
+                language_name(app.language)
+            ));
+        }
+        1 => {
+            let theme_count = theme::THEMES.len();
+            app.theme_idx =
+                (app.theme_idx as i32 + theme_count as i32 + direction) as usize % theme_count;
+            app.theme_name = theme::THEMES[app.theme_idx].name.to_string();
+            theme::apply_theme(app.theme_idx);
+            app.set_smsg(&format!(
+                "{}{}",
+                text(app.language).msg_theme_prefix,
+                app.theme_name
+            ));
+        }
+        _ => popup_keybindings(app),
     }
     storage::save(app);
 }
@@ -584,5 +615,169 @@ pub fn language_name(language: Language) -> &'static str {
     match language {
         Language::English => text(language).settings_lang_en,
         Language::Russian => text(language).settings_lang_ru,
+    }
+}
+
+// Редактор раскладки клавиш: список из 22 действий с текущими клавишами,
+// переназначение с подтверждением конфликта и полный сброс к умолчанию.
+pub fn popup_keybindings(app: &mut App) {
+    let screen_rows = getmaxy(stdscr());
+    let screen_cols = getmaxx(stdscr());
+    if screen_cols < 40 || screen_rows < 16 {
+        return;
+    }
+    let popup_width = if screen_cols < 64 {
+        screen_cols - 4
+    } else {
+        60
+    };
+    let popup_height = (screen_rows - 6).clamp(12, 26);
+    let popup_x = (screen_cols - popup_width) / 2;
+    let popup_y = (screen_rows - popup_height) / 2;
+    let win = newwin(popup_height, popup_width, popup_y, popup_x);
+    if win.is_null() {
+        return;
+    }
+    keypad(win, true);
+    curs_set(CURSOR_VISIBILITY::CURSOR_INVISIBLE);
+
+    let mut bindings = keybinds::editable_bindings(&app.keys);
+    let mut selection = 0usize;
+    let mut scroll_top = 0usize;
+    let mut capturing = false;
+    let mut conflict: Option<(&'static str, i32)> = None;
+
+    loop {
+        let strings = text(app.language);
+        let visible_rows = (popup_height - 4) as usize;
+        if selection < scroll_top {
+            scroll_top = selection;
+        }
+        if selection >= scroll_top + visible_rows {
+            scroll_top = selection + 1 - visible_rows;
+        }
+
+        werase(win);
+        wattron(win, COLOR_PAIR(C_BORDER) | A_BOLD);
+        box_(win, 0, 0);
+        wattroff(win, COLOR_PAIR(C_BORDER) | A_BOLD);
+        wattron(win, COLOR_PAIR(C_TOPBAR) | A_BOLD);
+        let _ = mvwaddstr(win, 0, 2, &format!(" {} ", strings.keys_title));
+        wattroff(win, COLOR_PAIR(C_TOPBAR) | A_BOLD);
+
+        for (row, (name, code)) in bindings
+            .iter()
+            .enumerate()
+            .skip(scroll_top)
+            .take(visible_rows)
+        {
+            let label = format!("{:<12} {}", *name, key_label(*code));
+            let pair = if row == selection { C_SEL } else { C_PEND };
+            wattron(win, COLOR_PAIR(pair) | A_BOLD);
+            let _ = mvwaddstr(win, (row - scroll_top + 2) as i32, 2, &label);
+            wattroff(win, COLOR_PAIR(pair) | A_BOLD);
+        }
+
+        let hint = match &conflict {
+            Some((owner, _)) => strings.keys_conflict.replace("{action}", owner),
+            None if capturing => strings.keys_capture.to_string(),
+            None => strings.keys_hint.to_string(),
+        };
+        wattron(win, A_DIM);
+        let _ = mvwaddstr(win, popup_height - 2, 2, &hint);
+        wattroff(win, A_DIM);
+        wrefresh(win);
+
+        let key = wgetch(win);
+        if key == ERR {
+            continue;
+        }
+        if let Some((_, code)) = conflict {
+            if key == 'y' as i32 || key == 'Y' as i32 {
+                keybinds::rebind(&mut app.keys, bindings[selection].0, code);
+                bindings = keybinds::editable_bindings(&app.keys);
+                conflict = None;
+                capturing = false;
+            } else if key == 'n' as i32 || key == 'N' as i32 || key == 27 || key == 'q' as i32 {
+                conflict = None;
+                capturing = false;
+            }
+            continue;
+        }
+        if capturing {
+            if key == 27 {
+                capturing = false;
+            } else {
+                let name = bindings[selection].0;
+                match binding_owner(&bindings, key, name) {
+                    Some(owner) => conflict = Some((owner, key)),
+                    None => {
+                        keybinds::rebind(&mut app.keys, name, key);
+                        bindings = keybinds::editable_bindings(&app.keys);
+                        capturing = false;
+                    }
+                }
+            }
+            continue;
+        }
+        match key {
+            code if code == KEY_UP || code == 'k' as i32 => {
+                selection = selection.saturating_sub(1);
+            }
+            code if code == KEY_DOWN || code == 'j' as i32 => {
+                if selection + 1 < bindings.len() {
+                    selection += 1;
+                }
+            }
+            code if code == '\n' as i32
+                || code == '\r' as i32
+                || code == ' ' as i32
+                || code == KEY_ENTER =>
+            {
+                capturing = true;
+            }
+            code if code == 'r' as i32 => {
+                keybinds::reset_to_default(&mut app.keys);
+                bindings = keybinds::editable_bindings(&app.keys);
+                selection = 0;
+                scroll_top = 0;
+                app.set_smsg(strings.keys_reset);
+            }
+            code if code == 27 || code == 'q' as i32 => break,
+            KEY_MOUSE => {
+                let mut mouse_event: MEVENT = unsafe { zeroed() };
+                while getmouse(&raw mut mouse_event) == OK {}
+            }
+            _ => {}
+        }
+    }
+
+    delwin(win);
+    clearok(stdscr(), true);
+    touchwin(stdscr());
+    refresh();
+}
+
+// Ищет другое действие, уже использующее этот код (кроме редактируемого).
+fn binding_owner(
+    bindings: &[(&'static str, i32)],
+    code: i32,
+    skip: &'static str,
+) -> Option<&'static str> {
+    bindings
+        .iter()
+        .find(|(name, key)| *name != skip && *key == code)
+        .map(|(name, _)| *name)
+}
+
+// Рисует код клавиши текстом для списка: печатаемый символ или имя специальной.
+fn key_label(code: i32) -> String {
+    match code {
+        c if (33..127).contains(&c) => (c as u8 as char).to_string(),
+        c if c == ' ' as i32 => "Space".to_string(),
+        c if c == '\t' as i32 => "Tab".to_string(),
+        c if c == '\n' as i32 || c == '\r' as i32 => "Enter".to_string(),
+        27 => "Esc".to_string(),
+        other => format!("<{other}>"),
     }
 }

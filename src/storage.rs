@@ -1,9 +1,10 @@
-// Пути, загрузка/сохранение JSON, импорт старого todos.txt.
+// Пути, загрузка/сохранение JSON.
 
 #![warn(clippy::all, clippy::pedantic)]
 
 use crate::{
     constants::{MAX_DESC, MAX_LINE, MAX_NOTE, MAX_NOTES, MAX_TAG, MAX_TODOS},
+    keybinds::KeyBindings,
     model::{Note, Todo},
     settings::Language,
     state::App,
@@ -67,6 +68,9 @@ struct Store {
     tasks: Vec<Todo>,
     #[serde(default)]
     notes: Vec<Note>,
+    // Переназначенные горячие клавиши, #[serde(default)] для старой версии файла.
+    #[serde(default)]
+    keys: KeyBindings,
 }
 
 fn default_version() -> u32 {
@@ -88,6 +92,7 @@ pub fn load(app: &mut App) -> bool {
     };
     app.todos = store.tasks;
     app.notes = store.notes;
+    app.keys = store.keys;
     app.todos.truncate(MAX_TODOS);
     app.notes.truncate(MAX_NOTES);
     for todo in &mut app.todos {
@@ -120,6 +125,7 @@ pub fn save(app: &App) {
         language: app.language.code().to_string(),
         tasks,
         notes: app.notes.clone(),
+        keys: app.keys.clone(),
     };
     if let Ok(mut json) = serde_json::to_string_pretty(&store) {
         json.push('\n');

@@ -1,4 +1,4 @@
-// Помощники ширины отображения UTF-8 и отрисовка с переносом по словам.
+// Ширина отображения UTF-8 и отрисовка с переносом по словам.
 
 #![warn(clippy::all, clippy::pedantic)]
 
@@ -34,7 +34,7 @@ pub fn decode_char_at(bytes: &[u8], offset: usize) -> Option<(char, usize)> {
         .map(|character| (character, sequence_length))
 }
 
-// Безопасно обрезает текст по ширине отображения; возвращает (строка, занятые колонки).
+// Безопасно обрезает текст по ширине отображения, возвращает: строку, занятые колонки.
 #[must_use]
 pub fn trunc_to_width(text: &str, max_width: i32) -> (String, i32) {
     let mut result = String::new();
@@ -60,7 +60,6 @@ pub fn measure_word<I: Iterator<Item = char>>(characters: I) -> i32 {
 }
 
 // Обрезает String максимум до max-1 байт по границе символа
-// (в C хранилось max-1 байт + NUL; UTF-8-последовательность никогда не рвём).
 pub fn clamp_bytes(text: &mut String, max_bytes: usize) {
     if max_bytes == 0 {
         text.clear();
@@ -76,7 +75,7 @@ pub fn clamp_bytes(text: &mut String, max_bytes: usize) {
     }
 }
 
-// Сколько строк нужно полю попапа (перенос по символам, побайтово как в C).
+// Сколько строк нужно полю попапа.
 #[must_use]
 pub fn popup_needed_rows(bytes: &[u8], field_width: i32) -> i32 {
     if bytes.is_empty() || field_width < 1 {
@@ -102,10 +101,11 @@ pub fn popup_needed_rows(bytes: &[u8], field_width: i32) -> i32 {
     rows
 }
 
-// Перенос UTF-8-текста по словам (с абзацами \n). Рвёт по границам слов, когда
-// возможно; слова длиннее строки рвутся жёстко. Каждая строка дополняется
-// пробелами до полной ширины, чтобы короткая перерисовка не оставляла мусор.
-// Возвращает (следующая свободная строка, был ли обрезан текст).
+/*
+Перенос UTF-8-текста по словам с абзацами. Рвёт по границам слов, когда возможно,
+слова длиннее строки рвутся жёстко. Каждая строка дополняется пробелами до полной ширины, чтобы короткая
+перерисовка не оставляла мусор.
+*/
 #[must_use]
 pub fn draw_wrapped(
     window: WINDOW,
@@ -142,7 +142,7 @@ pub fn draw_wrapped(
         }
         if character == ' ' || character == '\t' {
             characters.next();
-            // Схлопываем серии пробелов; переносим, если следующее слово не влезает.
+            // Схлопываем серии пробелов, переносим, если следующее слово не влезает.
             let mut lookahead = characters.clone();
             while matches!(lookahead.peek(), Some(' ' | '\t')) {
                 lookahead.next();
@@ -164,7 +164,7 @@ pub fn draw_wrapped(
         }
         let character_width = char_width(character);
         if column_used + character_width > width {
-            // Жёсткий перенос внутри длинного слова; символ обрабатывается заново.
+            // Жёсткий перенос внутри длинного слова, символ обрабатывается заново.
             pad(row, column_used);
             row += 1;
             column_used = 0;

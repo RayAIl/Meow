@@ -1,9 +1,10 @@
-// Состояние приложения: заменяет все глобальные переменные C, плюс сортировка/фильтрация/раскрытие.
+// Состояние приложения, сортировка/фильтрация/раскрытие.
 
 #![warn(clippy::all, clippy::pedantic)]
 
 use crate::{
     constants::MAX_UTAGS,
+    keybinds::KeyBindings,
     model::{Note, Todo, View, is_hidden, todo_class},
     settings::Language,
     storage,
@@ -40,6 +41,7 @@ pub struct App {
     pub theme_idx: usize,
     pub theme_name: String,
     pub language: Language,
+    pub keys: KeyBindings,
     pub todo_path: PathBuf,
     pub legacy_path: PathBuf,
     pub tab_x0: [i32; 3],
@@ -81,6 +83,7 @@ impl App {
             theme_idx: 0,
             theme_name: "meow".to_string(),
             language: Language::English,
+            keys: KeyBindings::default(),
             todo_path,
             legacy_path,
             tab_x0: [-1; 3],

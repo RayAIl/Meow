@@ -1,6 +1,7 @@
-// Однострочный попап ввода с необязательной валидацией (порт popup_impl).
-// Буфер редактирования побайтовый (Vec<u8>), точно как char-буфер в C:
-// getch() в ncursesw отдаёт UTF-8 по одному байту.
+/*
+Однострочный попап ввода с необязательной валидацией.
+Буфер редактирования побайтовый, getch() в ncursesw отдаёт UTF-8 по одному байту.
+*/
 
 #![warn(clippy::all, clippy::pedantic)]
 
@@ -96,7 +97,7 @@ fn move_cursor_vertical(bytes: &[u8], cursor_byte: usize, field_width: i32, upwa
     }
 }
 
-// Рисует перенесённое поле редактирования; возвращает экранную позицию курсора.
+// Рисует перенесённое поле редактирования, возвращает экранную позицию курсора.
 fn popup_draw_field(
     window: WINDOW,
     start_row: i32,
@@ -180,8 +181,7 @@ fn popup_draw_field(
     (cursor_row, cursor_column)
 }
 
-// Валидатор: Ok(()) принимает ввод по Enter; Err(msg) оставляет попап открытым
-// и показывает msg внутри него.
+// Валидатор: Ok(()) принимает ввод по Enter; Err(msg) оставляет попап открытым и показывает msg внутри него.
 pub fn popup_impl(
     title: &str,
     hint: &str,
@@ -297,8 +297,10 @@ pub fn popup_impl(
             break;
         }
         if key_code == 27 {
-            // Голый Esc отменяет; иначе декодируем escape-последовательность,
-            // которую ncurses не распознал (например стрелки в normal-mode).
+            /*
+            Голый Esc отменяет; иначе декодируем escape-последовательность,
+            которую ncurses не распознал (например стрелки в normal-mode).
+            */
             nodelay(popup_window, true);
             let escape_first = wgetch(popup_window);
             let mut escape_second = ERR;
@@ -426,8 +428,10 @@ pub fn popup_impl(
             buffer.drain(cursor_byte..byte_index);
             error_message.clear();
         }
-        // Принимаем печатный ASCII и байты UTF-8 строго 0x80..=0xFF
-        // (специальные коды ncurses > 0xFF сюда попасть не должны).
+        /*
+        Принимаем печатный ASCII и байты UTF-8 строго 0x80..=0xFF
+        (специальные коды ncurses > 0xFF сюда попасть не должны).
+        */
         else if ((32..=126).contains(&key_code) || (0x80..=0xFF).contains(&key_code))
             && maxlen > 0
             && buffer.len() < maxlen - 1

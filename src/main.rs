@@ -4,6 +4,7 @@
 mod bongo;
 mod constants;
 mod editor;
+mod keybinds;
 mod model;
 mod popup;
 mod settings;
@@ -121,53 +122,57 @@ fn cli_theme_arg(arguments: &[String]) -> String {
     String::new()
 }
 
-// Открыть мемо выбранного элемента (Enter / двойной клик):
-// если содержимое есть — просмотр, иначе редактор.
+/*
+Открыть мемо выбранного элемента (Enter / двойной клик):
+если содержимое есть — просмотр, иначе редактор.
+*/
 fn open_selected_memo(app: &mut App) {
     match app.view {
         View::Notes => {
             let Some(note_index) = app.selected_note_index() else {
                 return;
             };
-            let text = app.notes[note_index].text.clone();
-            if !text.is_empty() {
+            if app.notes[note_index].text.is_empty() {
+                if let Some(new_text) = editor::popup_edit_ml(
+                    settings::text(app.language).title_edit_note,
+                    &app.notes[note_index].text,
+                    MAX_NOTE,
+                    app.language,
+                ) {
+                    app.notes[note_index].text = new_text;
+                    storage::save(app);
+                    app.rebuild_note_vis();
+                    app.set_smsg(settings::text(app.language).msg_note_updated);
+                }
+            } else {
                 editor::view_multiline(
                     settings::text(app.language).title_note_view,
-                    &text,
+                    &app.notes[note_index].text,
                     app.language,
                 );
-            } else if let Some(new_text) = editor::popup_edit_ml(
-                settings::text(app.language).title_edit_note,
-                &text,
-                MAX_NOTE,
-                app.language,
-            ) {
-                app.notes[note_index].text = new_text;
-                storage::save(app);
-                app.rebuild_note_vis();
-                app.set_smsg(settings::text(app.language).msg_note_updated);
             }
         }
         View::Sched | View::Tasks => {
             let Some(task_index) = app.selected_todo_index() else {
                 return;
             };
-            let description = app.todos[task_index].desc.clone();
-            if !description.is_empty() {
+            if app.todos[task_index].desc.is_empty() {
+                if let Some(new_description) = editor::popup_edit_ml(
+                    settings::text(app.language).title_task_desc,
+                    &app.todos[task_index].desc,
+                    MAX_DESC,
+                    app.language,
+                ) {
+                    app.todos[task_index].desc = new_description;
+                    storage::save(app);
+                    app.set_smsg(settings::text(app.language).msg_desc_saved);
+                }
+            } else {
                 editor::view_multiline(
                     settings::text(app.language).title_desc_view,
-                    &description,
+                    &app.todos[task_index].desc,
                     app.language,
                 );
-            } else if let Some(new_description) = editor::popup_edit_ml(
-                settings::text(app.language).title_task_desc,
-                &description,
-                MAX_DESC,
-                app.language,
-            ) {
-                app.todos[task_index].desc = new_description;
-                storage::save(app);
-                app.set_smsg(settings::text(app.language).msg_desc_saved);
             }
         }
     }
@@ -178,10 +183,9 @@ fn edit_selected_note(app: &mut App) {
     let Some(note_index) = app.selected_note_index() else {
         return;
     };
-    let text = app.notes[note_index].text.clone();
     if let Some(new_text) = editor::popup_edit_ml(
         settings::text(app.language).title_edit_note,
-        &text,
+        &app.notes[note_index].text,
         MAX_NOTE,
         app.language,
     ) {
@@ -209,7 +213,7 @@ fn main() {
 
     // setlocale(LC_ALL, "") — поддержка широких символов.
     let _ = setlocale(LcCategory::all, "");
-    // Быстрое распознавание Esc (уважаем окружение пользователя).
+    // Быстрое распознавание Esc.
     if var_os("ESCDELAY").is_none() {
         set_escdelay(25);
     }
@@ -437,7 +441,7 @@ fn main() {
         }
 
         match decoded_key {
-            code if code == 'q' as i32 => running = false,
+            code if code == app.keys.quit => running = false,
 
             code if code == '\t' as i32 || code == KEY_BTAB => {
                 let next_view = if code == '\t' as i32 {
@@ -451,7 +455,7 @@ fn main() {
             KEY_RIGHT => app.switch_view(app.view.next(), timeutil::now()),
             KEY_LEFT => app.switch_view(app.view.prev(), timeutil::now()),
 
-            code if code == KEY_UP || code == 'k' as i32 => match app.view {
+            code if code == KEY_UP || code == app.keys.up => match app.view {
                 View::Sched => {
                     if app.sel_sched > 0 {
                         app.sel_sched -= 1;
@@ -468,7 +472,7 @@ fn main() {
                     }
                 }
             },
-            code if code == KEY_DOWN || code == 'j' as i32 => match app.view {
+            code if code == KEY_DOWN || code == app.keys.down => match app.view {
                 View::Sched => {
                     if app.sel_sched < app.sched_vis.len().saturating_sub(1) {
                         app.sel_sched += 1;
@@ -485,12 +489,12 @@ fn main() {
                     }
                 }
             },
-            code if code == 'g' as i32 || code == KEY_HOME => match app.view {
+            code if code == app.keys.top || code == KEY_HOME => match app.view {
                 View::Sched => app.sel_sched = 0,
                 View::Notes => app.sel_note = 0,
                 View::Tasks => app.sel = 0,
             },
-            code if code == 'G' as i32 || code == KEY_END => match app.view {
+            code if code == app.keys.bottom || code == KEY_END => match app.view {
                 View::Sched => app.sel_sched = app.sched_vis.len().saturating_sub(1),
                 View::Notes => app.sel_note = app.note_vis.len().saturating_sub(1),
                 View::Tasks => app.sel = app.vis.len().saturating_sub(1),
@@ -514,8 +518,8 @@ fn main() {
                 View::Tasks => app.sel = app.sel.saturating_sub(page_step),
             },
 
-            code if code == 'J' as i32 || code == 'K' as i32 => {
-                let direction: i32 = if code == 'J' as i32 { 1 } else { -1 };
+            code if code == app.keys.move_down || code == app.keys.move_up => {
+                let direction: i32 = if code == app.keys.move_down { 1 } else { -1 };
                 match app.view {
                     View::Sched => {} // список расписания упорядочен по времени
                     View::Notes => {
@@ -570,7 +574,7 @@ fn main() {
                 }
             }
 
-            code if code == 'n' as i32 => {
+            code if code == app.keys.new => {
                 match app.view {
                     View::Sched => {
                         if let Some(text) = popup::popup(
@@ -720,15 +724,14 @@ fn main() {
                 flush_input();
             }
 
-            code if code == 'e' as i32 => {
+            code if code == app.keys.edit => {
                 if app.view == View::Notes {
                     edit_selected_note(&mut app);
                 } else if let Some(task_index) = app.selected_todo_index() {
-                    let text = app.todos[task_index].text.clone();
                     if let Some(new_text) = popup::popup(
                         settings::text(app.language).title_edit_task,
                         settings::text(app.language).hint_edit_task,
-                        &text,
+                        &app.todos[task_index].text,
                         MAX_LINE,
                         app.language,
                     ) && !new_text.is_empty()
@@ -747,28 +750,28 @@ fn main() {
                 flush_input();
             }
 
-            code if code == 'v' as i32 => {
+            code if code == app.keys.view_desc => {
                 if app.view == View::Notes {
                     if let Some(note_index) = app.selected_note_index() {
-                        let text = app.notes[note_index].text.clone();
-                        if text.is_empty() {
+                        let note_empty = app.notes[note_index].text.is_empty();
+                        if note_empty {
                             app.set_smsg(settings::text(app.language).msg_empty_note);
                         } else {
                             editor::view_multiline(
                                 settings::text(app.language).title_note_view,
-                                &text,
+                                &app.notes[note_index].text,
                                 app.language,
                             );
                         }
                     }
                 } else if let Some(task_index) = app.selected_todo_index() {
-                    let description = app.todos[task_index].desc.clone();
-                    if description.is_empty() {
+                    let desc_empty = app.todos[task_index].desc.is_empty();
+                    if desc_empty {
                         app.set_smsg(settings::text(app.language).msg_no_desc);
                     } else {
                         editor::view_multiline(
                             settings::text(app.language).title_desc_view,
-                            &description,
+                            &app.todos[task_index].desc,
                             app.language,
                         );
                     }
@@ -776,14 +779,13 @@ fn main() {
                 flush_input();
             }
 
-            code if code == 'm' as i32 => {
+            code if code == app.keys.edit_desc => {
                 if app.view == View::Notes {
                     edit_selected_note(&mut app);
                 } else if let Some(task_index) = app.selected_todo_index() {
-                    let description = app.todos[task_index].desc.clone();
                     if let Some(new_description) = editor::popup_edit_ml(
                         settings::text(app.language).title_task_desc,
-                        &description,
+                        &app.todos[task_index].desc,
                         MAX_DESC,
                         app.language,
                     ) {
@@ -875,7 +877,7 @@ fn main() {
                 }
             }
 
-            code if code == ' ' as i32 => {
+            code if code == app.keys.toggle_done => {
                 if app.view == View::Tasks && !app.vis.is_empty() {
                     let task_index = app.vis[app.sel];
                     app.todos[task_index].done = !app.todos[task_index].done;
@@ -900,7 +902,7 @@ fn main() {
                 }
             }
 
-            code if code == 'p' as i32 => {
+            code if code == app.keys.pin => {
                 if app.view == View::Tasks && !app.vis.is_empty() {
                     let task_index = app.vis[app.sel];
                     app.todos[task_index].pinned = !app.todos[task_index].pinned;
@@ -915,7 +917,7 @@ fn main() {
                 }
             }
 
-            code if code == 't' as i32 => {
+            code if code == app.keys.tag => {
                 if app.view == View::Tasks && !app.vis.is_empty() {
                     let mut hint = String::from(settings::text(app.language).hint_set_tag);
                     if !app.utags.is_empty() {
@@ -959,7 +961,7 @@ fn main() {
                 flush_input();
             }
 
-            code if code == 'd' as i32 || code == KEY_DC => {
+            code if code == app.keys.delete || code == KEY_DC => {
                 match app.view {
                     View::Sched => {
                         if !app.sched_vis.is_empty() {
@@ -1029,7 +1031,7 @@ fn main() {
                 flush_input();
             }
 
-            code if code == 'D' as i32 => {
+            code if code == app.keys.delete_all => {
                 match app.view {
                     View::Sched => {
                         if !app.sched_vis.is_empty() {
@@ -1108,7 +1110,7 @@ fn main() {
                 flush_input();
             }
 
-            code if code == 'T' as i32 => {
+            code if code == app.keys.theme => {
                 app.theme_idx = (app.theme_idx + 1) % theme::THEMES.len();
                 app.theme_name = theme::THEMES[app.theme_idx].name.to_string();
                 theme::apply_theme(app.theme_idx);
@@ -1116,7 +1118,7 @@ fn main() {
                 storage::save(&app);
             }
 
-            code if code == 'S' as i32 => {
+            code if code == app.keys.schedule => {
                 match app.view {
                     View::Sched => {
                         if !app.sched_vis.is_empty() {
@@ -1197,7 +1199,7 @@ fn main() {
                 flush_input();
             }
 
-            code if code == 'u' as i32 => {
+            code if code == app.keys.unschedule => {
                 if app.view == View::Sched && !app.sched_vis.is_empty() {
                     let task_index = app.sched_vis[app.sel_sched];
                     app.move_to_front(task_index);
@@ -1211,7 +1213,7 @@ fn main() {
                 }
             }
 
-            code if code == '/' as i32 => {
+            code if code == app.keys.search => {
                 // Esc в попапе — отмена: прежний поиск сохраняем.
                 if let Some(search_text) = popup::popup(
                     settings::text(app.language).title_search,
@@ -1235,7 +1237,7 @@ fn main() {
                 flush_input();
             }
 
-            code if code == '0' as i32 => {
+            code if code == app.keys.show_all => {
                 if app.view == View::Tasks {
                     app.filter_tag.clear();
                     app.sel = 0;
@@ -1262,7 +1264,7 @@ fn main() {
                 }
             }
 
-            code if code == ',' as i32 => {
+            code if code == app.keys.settings => {
                 settings::popup_settings(&mut app);
                 flush_input();
             }

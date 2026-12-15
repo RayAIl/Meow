@@ -1,6 +1,6 @@
 # meow – a cat todo list for your terminal
 
-[🇷🇺 Русский](README.md) · [🇬🇧 English](README.en.md)
+[🇷🇺 Русский](README.md) · [🇬🇧 English](README-en.md)
 
 A cute, keyboard-driven todo list with a bongo cat sidekick. Runs in your terminal,
 supports tags, search, pinning, scheduling, and saves everything in
@@ -13,7 +13,7 @@ This is a Rust rewrite of the original [meowdo](https://github.com/Sycorlax/Meow
 - **tasks** — add, edit, delete, mark done
 - **descriptions** — each task can have a multi-line description (`m` — edit, `v` — view)
 - **notes** — separate NOTES tab for free-form multi-line notes (`Tab` — switch)
-- **scheduler** — hide a task until its time (`S`); it lives in the SCHEDULED tab and appears on top when the deadline arrives
+- **scheduler** — hide a task until its time (`S`), it lives in the SCHEDULED tab and appears on top when the deadline arrives
 - **pinning** — keep important tasks on top
 - **tags** — assign tags, filter by 1–6, color-coded marking
 - **search** — live filtering via `/`
@@ -170,13 +170,12 @@ external script is needed. `u` releases a scheduled task immediately.
 }
 ```
 
-`sched_at` is a unix-timestamp: while it is in the future, the task is hidden in the SCHEDULED tab
-and becomes visible in the TASKS list only once the time has passed.
+`sched_at` is a unix-timestamp: the time when the task appears in the main list. Until then,
+the task is shown only in the SCHEDULED tab and hidden from TASKS; once the time passes, it returns to TASKS.
 
 ### Migrating from older versions
 
-Older meowdo versions stored tasks in plain text `todos.txt` (per line
-`<P|->|<x| >|<tag>|<text>|<created_ts>|<done_ts>`). If `meowdo.json` is missing but `todos.txt`
+Older meowdo versions stored tasks in plain text `todos.txt`. If `meowdo.json` is missing but `todos.txt`
 is present, meow imports it automatically on first run and writes `meowdo.json`. The old
 `todos.txt` is left untouched as a backup.
 
@@ -218,7 +217,7 @@ only the 8-color version of each theme is used. Check:
 tput colors
 ```
 
-If your terminal actually supports more colors (most do), set a richer TERM for the session:
+If your terminal actually supports more colors (most do) and you want more:
 
 ```bash
 export TERM=xterm-256color

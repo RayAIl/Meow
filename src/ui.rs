@@ -329,8 +329,10 @@ pub fn draw_celebrate(app: &App, rows: i32, cols: i32) {
     refresh();
 }
 
-// Строка деталей, дополненная пробелами до ширины панели, чтобы при
-// перерисовке более короткого текста не оставались старые символы.
+/*
+Строка деталей, дополненная пробелами до ширины панели, чтобы при перерисовке более короткого текста
+не оставались старые символы.
+*/
 fn pane_line(window: WINDOW, row: i32, pane_width: i32, line_text: &str) {
     let line_width = (pane_width - 5).max(0) as usize;
     let _ = mvwaddstr(window, row, 3, &format!("{line_text:<line_width$}"));
@@ -543,8 +545,7 @@ pub fn draw_left(app: &App, window: WINDOW, height: i32, left_width: i32, list_t
                     &" ".repeat((left_width - 2).max(0) as usize),
                 );
             }
-            // Только первая строка многострочной заметки — сырой '\n'
-            // вылез бы за рамку панели.
+            // Только первая строка многострочной заметки — '\n', вылез бы за рамку панели.
             let (note_title, has_more) = match note.text.find('\n') {
                 Some(position) => (&note.text[..position], true),
                 None => (note.text.as_str(), false),
@@ -600,7 +601,7 @@ pub fn draw_left(app: &App, window: WINDOW, height: i32, left_width: i32, list_t
         wattron(window, column_attribute);
         let _ = mvwaddstr(window, row, 2, &format!("{pin_mark} [{done_box_char}]"));
 
-        // Таблетка тега — только если хватает места.
+        // Таблетка тега, только если хватает места.
         let mut tag_x = 8;
         if !todo.tag.is_empty() && todo.tag != "none" && left_width > tag_x + 12 {
             let tag_color_pair = theme::tag_color(&todo.tag);
@@ -668,8 +669,10 @@ pub fn draw_right(app: &App, window: WINDOW, height: i32, right_width: i32) {
     wattroff(window, COLOR_PAIR(C_BORDER) | A_DIM);
     let window_width = getmaxx(window);
 
-    // Bongo-кот — рисуем, только если правая панель достаточно широкая.
-    // Ширина берётся из самого арта: braille уже ASCII-варианта.
+    /*
+    Bongo-кота рисуем, только если правая панель достаточно широкая.
+    Ширина берётся из самого арта: braille уже ASCII-варианта.
+    */
     let cat_art = bongo::bongo_art(app.utf8);
     let cat_width = cat_art
         .iter()
@@ -929,7 +932,7 @@ pub fn draw_right(app: &App, window: WINDOW, height: i32, right_width: i32) {
         wattroff(window, COLOR_PAIR(C_HDR) | A_BOLD);
         tag_y += 1;
 
-        // Перенос по словам с безопасностью многобайтовых символов и многоточием.
+        // Перенос по словам, многобайтовых символов и многоточием.
         wattron(window, COLOR_PAIR(C_PEND) | A_BOLD);
         let (result_row, _is_truncated) =
             draw_wrapped(window, tag_y, height - 4, content_area - 2, 3, &todo.text);

@@ -1,17 +1,17 @@
 [package]
-name = "meowdo"
+name = "Meow"
 version = "1.5.0"
 edition = "2024"
 rust-version = "1.100.1"
 description = "A cute cat todo list for your terminal."
-license = "MIT"
+license = "GPL-3.0"
 authors = ["Ray"]
 
 [dependencies]
 ncurses = { version = "6.0.1", features = ["wide"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
-chrono = "0.4.45"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+chrono = "0.4.46"
 unicode-width = "0.2.3"
 
 [profile.release]

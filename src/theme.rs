@@ -1,5 +1,7 @@
-// Темы: у каждой две палитры — "ext" (256 цветов, COLORS >= 256)
-// и "ansi" (запасная на 8 цветов). Приоритет: --theme > MEOW_THEME > сохранённая > meow.
+/*
+Темы: у каждой две палитры — (256 цветов, COLORS >= 256)
+и "ansi" (запасная на 8 цветов). Приоритет: --theme > MEOW_THEME > сохранённая > meow.
+*/
 
 #![warn(clippy::all, clippy::pedantic)]
 
@@ -43,7 +45,7 @@ pub struct ThemeSpec {
     pub tag8_bg: i16,
 }
 
-// Позиционный конструктор keeps таблицу тем такой же компактной, как в C.
+// Позиционный конструктор keeps.
 #[allow(clippy::too_many_arguments)]
 const fn spec(
     border: i16,
@@ -99,7 +101,7 @@ pub struct Theme {
 pub const THEMES: [Theme; 8] = [
     Theme {
         name: "meow",
-        // Классическая ANSI — следует палитре терминала (любой фон).
+        // Классическая ANSI — следует палитре терминала.
         ext: spec(
             CYAN,
             (BLACK, MAGENTA),
@@ -199,7 +201,7 @@ pub const THEMES: [Theme; 8] = [
             254,
             (84, 61),
         ),
-        // Запасная на 8 цветов — розовые/пурпурные акценты.
+        // Запасная на 8 цветов — розовые/пурпурные.
         ansi: spec(
             6,
             (0, 5),
