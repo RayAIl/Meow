@@ -1,15 +1,10 @@
-// Переназначаемые горячие клавиши. Каждое действие -> код клавиши (как в ncurses).
+// Переназначаемые горячие клавиши.
 // Значения по умолчанию совпадают с изначальной раскладкой meowdo.
-// Сохраняются в meowdo.json alongside theme/language.
+// Сохраняются в meowdo.json как и в theme/language.
 
 #![warn(clippy::all, clippy::pedantic)]
 
 use serde::{Deserialize, Serialize};
-
-// Специальные клавиши, которые НЕ переназначаются (всегда активны):
-// KEY_UP/DOWN/LEFT/RIGHT, KEY_HOME/END, KEY_NPAGE/PPAGE, KEY_BTAB, KEY_DC,
-// KEY_ENTER, '\n'/'\r', Esc(27), Tab('\t'). Переназначаются только буквенные/
-// символьные действия ниже.
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KeyBindings {
@@ -156,7 +151,7 @@ impl Default for KeyBindings {
 }
 
 // Пары (действие, текущая клавиша) для отображения в редакторе раскладки.
-// Порядок = порядок строк в меню.
+// Порядок = порядок строки в меню.
 #[must_use]
 pub fn editable_bindings(keys: &KeyBindings) -> Vec<(&'static str, i32)> {
     vec![
@@ -185,7 +180,7 @@ pub fn editable_bindings(keys: &KeyBindings) -> Vec<(&'static str, i32)> {
     ]
 }
 
-// Применяет новую клавишу к действию; возвращает true, если действие известно.
+// Применяет новую клавишу к действию, возвращает true, если действие известно.
 pub fn rebind(keys: &mut KeyBindings, action: &str, code: i32) -> bool {
     match action {
         "quit" => keys.quit = code,

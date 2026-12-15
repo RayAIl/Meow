@@ -10,7 +10,7 @@ pub const MAX_DESC: usize = 4096;
 pub const MAX_NOTE: usize = 4096;
 pub const MAX_NOTES: usize = 512;
 
-// Многострочный редактор (символов в строке, x строк).
+// Многострочный редактор.
 pub const ML_LINES: usize = 8;
 pub const ML_COLS: usize = 64;
 
