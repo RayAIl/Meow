@@ -1,29 +1,29 @@
-# meow – a cat todo list for your terminal
+# meow – a cat-themed to-do list for the terminal
 
 [🇷🇺 Русский](README.md) · [🇬🇧 English](README-en.md)
 
-A cute, keyboard-driven todo list with a bongo cat sidekick. Runs in your terminal,
-supports tags, search, pinning, scheduling, and saves everything in
-`~/.local/share/meowdo/meowdo.json`.
+A cute, keyboard-driven to-do list with a bongocat as your companion.
+Runs in the terminal, supports tags, search, pinning, scheduling, and saves
+everything to `~/.local/share/meowdo/meowdo.json`.
 
 This is a Rust rewrite of the original [meowdo](https://github.com/Sycorlax/Meowdo) by Sycorlax.
 
 ## Features
 
-- **tasks** — add, edit, delete, mark done
-- **descriptions** — each task can have a multi-line description (`m` — edit, `v` — view)
-- **notes** — separate NOTES tab for free-form multi-line notes (`Tab` — switch)
-- **scheduler** — hide a task until its time (`S`), it lives in the SCHEDULED tab and appears on top when the deadline arrives
-- **pinning** — keep important tasks on top
-- **tags** — assign tags, filter by 1–6, color-coded marking
-- **search** — live filtering via `/`
-- **progress bar** — shows how many tasks are done
-- **bongo cat** — changes mood depending on the number of active tasks
-- **celebration** — all tasks done? cat party!
-- **persistence** — data is saved in `~/.local/share/meowdo/meowdo.json`
-- **vim-style keys** — `j`/`k`, `g`/`G`, `PgUp`/`PgDn`
-- **mouse support** — click to select, wheel to navigate
-- **8 color themes** — including monochrome and light variants
+- **tasks** - add, edit, delete, mark done
+- **descriptions** - every task can have a multiline description (`m` — edit, `v` — view)
+- **notes** - a separate NOTES tab for free-form multiline notes (`Tab` — switch)
+- **scheduler** - hide a task until its time (`S`); it lives in the SCHEDULED tab and appears at the top when the time comes
+- **pinning** - keeps important tasks at the top
+- **tags** - assign tags, filter by 1 of 6, color-coded markers
+- **search** - live filtering via the `/` key
+- **progress bar** - shows how many tasks are done
+- **bongocat** - changes mood depending on the number of active tasks
+- **celebration** - all tasks done? the cat starts celebrating!
+- **persistence** - data is saved to `~/.local/share/meowdo/meowdo.json`
+- **vim-style keys** - `j`/`k`, `g`/`G`, `PgUp`/`PgDn`
+- **mouse support** - meow supports mice in xterm-compatible terminals
+- **8 color themes** - including monochrome and light variants
 
 ## Dependencies
 
@@ -49,9 +49,9 @@ cd Meow
 cargo build --release
 ```
 
-The program is built; the binary is in `target/release/meow`.
+Once built, the binary will be at `target/release/meow`.
 
-**Do not run as root** — the program writes to `~/.local/share/meowdo/`.
+**Do not run as root!** — the program writes to `~/.local/share/meowdo/`.
 
 ## Usage
 
@@ -59,54 +59,47 @@ The program is built; the binary is in `target/release/meow`.
 ./target/release/meow
 ```
 
-### Command-line options
+### Command-line flags
 
 - `--theme <name>` — pick a color theme (overrides the saved one)
-- `--data <path>` — alternative data directory
+- `--data <path>` — alternate data directory
 
-## Default key bindings
+## Default hotkeys
 
 | Key | Action |
 | ----- | -------- |
 | `Tab` | switch TASKS → SCHEDULED → NOTES (Shift-Tab — back) |
 | `j` / `↓` | down |
 | `k` / `↑` | up |
-| `J` / `K` | move selected task/note down / up |
-| `g` / `G` | to top / bottom |
+| `J` / `K` | move the selected task/note down / up |
+| `g` / `G` | go to top / bottom |
 | `PgUp` / `PgDn` | page up / down |
 | `n` | new task / note / scheduled task |
-| `e` | edit selected task / note |
-| `m` | edit task description; note in NOTES tab |
-| `Enter` | open note — edit if empty, else view |
-| `v` | view description / note full-screen |
-| `Space` | toggle done/not done |
+| `e` | edit the selected task / note |
+| `m` | edit a task's description; a note in the NOTES tab |
+| `Enter` | open a note — edit if empty, otherwise view |
+| `v` | view a description / note full-screen |
+| `Space` | toggle "done" |
 | `p` | toggle pinning |
-| `t` | assign / clear tag |
-| `S` | schedule task (hide until deadline) |
-| `u` | release scheduled task now |
-| `d` | delete selected task / note |
-| `D` | delete ALL tasks / notes |
+| `t` | assign / remove a tag |
+| `S` | schedule a task (hide until its time) |
+| `u` | run a scheduled task now |
+| `d` | delete the selected task / note |
+| `D` | delete ALL tasks / notes / scheduled |
 | `/` | search |
-| `Esc` | clear search + tag filter |
-| `1` … `6` | filter by tag (color-coded) |
+| `Esc` | reset search + tag filter |
+| `1` … `6` | filter by tag (color-coded markers) |
 | `0` | show all tasks |
 | `T` | switch color theme |
 | `q` | quit |
 
 ## Mouse support
 
-meow supports mice in xterm-compatible terminals (and inside tmux with `set -g mouse on`):
-
-| Action | Result |
-| -------- | -------- |
-| click on task / note row | select it |
-| double-click on task / note | open note (edit if empty, else view) |
-| scroll wheel | move selection up / down |
-| click on tab in top panel | switch tab |
+meow supports mice in xterm-compatible terminals:
 
 ## Themes
 
-meow ships eight color themes. Press `T` to switch on the fly or pick at launch:
+meow ships eight color themes. Press `T` to switch on the fly, or pick one at launch:
 
 ```bash
 ./meow --theme gruvbox
@@ -116,17 +109,17 @@ MEOW_THEME=nord ./meow
 | Theme | Look |
 | ------- | ------ |
 | `meow` | classic ANSI palette — follows your terminal's colors (default) |
-| `midnight` | contrasty bright colors, for dark backgrounds |
+| `midnight` | high-contrast bright colors, for dark backgrounds |
 | `dracula` | purple/pink/cyan on `#282a36` |
 | `gruvbox` | warm retro palette on `#282828` |
-| `nord` | cool nordic blues on `#2e3440` |
+| `nord` | frosty cool blues on `#2e3440` |
 | `solarized-light` | muted palette for light backgrounds |
-| `white` | monochrome — black-and-white, white text/borders/bars everywhere |
-| `green` | monochrome green — classic green phosphor terminal look |
+| `white` | monochrome — black and white, white text/frames/bars everywhere |
+| `green` | monochrome green — classic green-phosphor terminal look |
 
-The chosen theme is saved in `meowdo.json` and restored on next launch.
+The selected theme is saved in `meowdo.json` and restored on the next launch.
 Priority: `--theme` > `MEOW_THEME` > saved theme > `meow`.
-Terminals without 256-color support automatically fall back to the 8-color version of each theme.
+Terminals without 256-color support automatically fall back to each theme's 8-color version.
 
 ## Scheduling tasks
 
@@ -134,63 +127,39 @@ Press `S` on a task (or `n` in the SCHEDULED tab) and enter a time. Accepted for
 
 | Input | Meaning |
 | ------- | --------- |
-| `+30m`, `+2h`, `+3d`, `+1w` | relative to now (combines: `+1d 2h`) |
-| `18:30` | today at 18:30 (tomorrow if already passed) |
+| `+30m`, `+2h`, `+3d`, `+1w` | relative to now (combinable: `+1d 2h`) |
+| `18:30` | today at 18:30 or tomorrow |
 | `today 18:30` / `tomorrow 09:00` | explicit day |
 | `2026-11-25` / `2026-11-25 09:00` | explicit date |
 
-Scheduled tasks are hidden from the TASKS list, search, and tag filters; they live in the
-SCHEDULED tab (nearest first) with a countdown. When the deadline arrives, they appear at the top
-of the TASKS list — the app checks the clock every 30 seconds while open, so no cron or
-external script is needed. `u` releases a scheduled task immediately.
+Scheduled tasks are hidden from the TASKS list, search and tag filters; they live in the SCHEDULED
+tab (soonest first) with a countdown. When the time comes, they appear at the top of the TASKS
+list — the app checks the clock every 30 seconds while open, so no cron or external script is needed.
+`u` runs a scheduled task immediately.
 
 ## Data storage
 
 - **Directory:** `~/.local/share/meowdo/`
 - **File:** `meowdo.json`
 
-### Format
-
-```json
-{
-  "version": 1,
-  "theme": "meow",
-  "tasks": [
-    {
-      "pinned": false, "done": false,
-      "tag": "work", "text": "review PR",
-      "desc": "multi\nline description",
-      "created": 1678896000, "done_at": 1678899600,
-      "sched_at": 0
-    }
-  ],
-  "notes": [
-    { "text": "free-form multiline note", "created": 1678896000 }
-  ]
-}
-```
-
-`sched_at` is a unix-timestamp: the time when the task appears in the main list. Until then,
-the task is shown only in the SCHEDULED tab and hidden from TASKS; once the time passes, it returns to TASKS.
-
 ### Migrating from older versions
 
-Older meowdo versions stored tasks in plain text `todos.txt`. If `meowdo.json` is missing but `todos.txt`
-is present, meow imports it automatically on first run and writes `meowdo.json`. The old
-`todos.txt` is left untouched as a backup.
+Older meowdo versions stored tasks as plain text in `todos.txt`. If `meowdo.json` is missing but `todos.txt`
+is present, meow imports it automatically on first run and writes `meowdo.json`.
+The old `todos.txt` stays untouched as a backup.
 
 ## Notes
 
-- Tags are case-insensitive (stored lowercase)
+- Tags are case-insensitive (stored in lowercase)
 - Maximum 1024 tasks and 512 notes
 - Task descriptions and notes support up to 8 lines of 64 characters each
 
 ## Troubleshooting
 
-### 🐱 Cat not visible, only strange characters
+### 🐱 The cat isn't visible, only strange characters
 
-If the cat looks like `\xe2\xa0\x80\xe2\xa0\x80...` or random characters, your terminal is not in UTF-8.
-The cat art uses the Unicode Braille font, requiring UTF-8 encoding.
+If the cat looks like `\xe2\xa0\x80\xe2\xa0\x80...` or random characters, your terminal isn't in UTF-8.
+The cat art uses the Unicode Braille font, which requires UTF-8 encoding.
 
 **Quick fix:**
 
@@ -210,7 +179,7 @@ source ~/.bashrc
 
 ### 🎨 Themes look the same / colors seem limited?
 
-meow picks the palette from what your terminal reports. If `tput colors` prints `8`,
+meow picks its palette from what the terminal reports. If `tput colors` prints `8`,
 only the 8-color version of each theme is used. Check:
 
 ```bash
@@ -224,19 +193,19 @@ export TERM=xterm-256color
 ./meow
 ```
 
-### ❌ «ncurses.h: No such file or directory»
+### ❌ "ncurses.h: No such file or directory"
 
-Missing ncurses headers. See the [Dependencies](#dependencies) section above.
+You're missing the ncurses headers. See the [Dependencies](#dependencies) section above.
 
-## Acknowledgements
+## Acknowledgments
 
-- [Sycorlax](https://github.com/Sycorlax/Meowdo) — original meowdo design and implementation
-- [Bertieio](https://github.com/Bertieio/) — packaging and AUR maintenance (original)
+- [Sycorlax](https://github.com/Sycorlax/Meowdo) — original design and implementation of meowdo
+- [Bertieio](https://github.com/Bertieio/) — AUR packaging and maintenance (original)
 - [Dusk](https://github.com/XDuskAshes/) — Nix flake and package support (original)
 
 ## License
 
-[GPL-3.0](LICENSE) — see the LICENSE file.
+[GPL-3.0](LICENSE) — see the LICENSE file for details.
 
 ---
 
